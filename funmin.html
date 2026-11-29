@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#092c3c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<title>funmin. Bathymetry explorer for the Maldives</title>
+<meta name="description" content="Explore satellite-derived bathymetry of Maldivian atolls in 2D and 3D, draw depth profiles, measure areas and volumes, and compare with ETOPO 2022, GEBCO and SRTM15+.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230c3b49'/%3E%3Cpath d='M5 9c3-2 5-2 8 0s5 2 8 0 5-2 6-1M5 15c4 1 6 5 11 6s8-3 11-2M5 22c5 2 8 4 11 4s7-2 11-1' fill='none' stroke='%23a3ebe1' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+/* ==========================================================================
+   Atoll geophysical suite: shared look (raalhu. / vai. / gondu. family)
+   Research Development Office, The Maldives National University
+   ========================================================================== */
+:root{
+ --paper:#eef4f4;--panel:#ffffff;--raise:#f2f7f7;
+ --ink:#102e3b;--ink2:#55717e;--ink3:#8099a2;
+ --line:#d6e3e5;--line2:#e7eff0;
+ --accent:#e0a66b;--accent-soft:#fff0df;
+ --sea:#087e83;--sea-soft:#e2f4f2;
+ --warn:#99591e;--warn-soft:#fff2df;--bad:#c4423a;
+ --mapbg:#badadd;--shadow:0 10px 36px rgba(9,48,57,.11),0 1px 2px rgba(7,49,57,.06);
+ --font:'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+ --headfont:'Manrope','DM Sans',system-ui,sans-serif;
+ color-scheme:light;
+}
+:root[data-theme="dark"]{
+ --paper:#091d27;--panel:#102c38;--raise:#183844;--ink:#f2f9f9;--ink2:#b6ccd2;--ink3:#93b0b8;
+ --line:#315260;--line2:#244553;--accent:#f4b980;--accent-soft:#493524;--sea:#6ed9d0;--sea-soft:#193f44;
+ --warn:#ffce8e;--warn-soft:#3d3429;--mapbg:#123841;--shadow:0 12px 35px rgba(0,0,0,.3);color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font:400 14px/1.45 var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden;letter-spacing:-.006em}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+a{color:var(--sea)}
+::selection{background:#99e6dd;color:#0b3d46}
+:focus-visible{outline:2px solid #efae6e;outline-offset:3px;border-radius:4px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.app{height:100%;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+
+/* --- masthead ----------------------------------------------------------- */
+.bar{position:relative;z-index:1000;display:flex;align-items:center;min-height:87px;padding:15px clamp(17px,2vw,34px);gap:clamp(12px,1.8vw,30px);background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 5px 22px rgba(10,49,60,.035);min-width:0}
+.bar:before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#073c4d 0%,#0aa39f 54%,#eac28e 100%)}
+.brand{display:flex;gap:12px;color:var(--ink);align-items:center;text-decoration:none;flex:none}
+.brand svg{box-sizing:content-box;padding:11px;width:32px;height:32px;background:#0c3b49;border-radius:18px;color:#a3ebe1;stroke-width:2.35;box-shadow:0 5px 12px rgba(4,58,65,.17);fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.brand-lockup{display:flex;flex-direction:column;gap:3px;white-space:nowrap}
+.brand-name{font:800 27px/1 var(--headfont);letter-spacing:-.075em;text-transform:lowercase}
+.brand-stop{color:#14aaa4}
+.brand-kicker{font-size:9px;font-weight:800;letter-spacing:.16em;color:var(--ink3);text-transform:uppercase}
+.brand-sub{display:flex;flex-direction:column;gap:2px;padding-left:16px;border-left:1px solid var(--line);font-size:12.5px;color:var(--ink2);line-height:1.3;max-width:290px}
+.brand-sub b{font-weight:700;color:var(--ink)}
+.brand-sub small{font-size:10.5px;color:var(--ink3)}
+.bar-pick{display:flex;align-items:center;gap:10px;min-width:0;flex:1;flex-wrap:wrap}
+.bar-end{display:flex;align-items:center;gap:9px;flex:none}
+.sel select,.inp{height:41px;max-width:100%;padding:8px 29px 8px 13px;appearance:none;background:var(--raise) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%237e95a3' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 9px center/12px;color:var(--ink);border:1px solid var(--line);border-radius:11px;font-weight:750;letter-spacing:-.02em}
+.inp{background-image:none;padding:8px 12px;font-weight:600}
+.sel select:hover,.inp:hover{border-color:var(--sea)}
+.sel select option{background:var(--panel);color:var(--ink)}
+.ib{width:39px;height:39px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;color:var(--ink2);flex:none}
+.ib svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ib:hover{color:var(--sea);background:var(--sea-soft)}
+.seg{display:flex;gap:2px;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--raise)}
+.seg button{padding:7px 12px;border-radius:7px;color:var(--ink2);font-size:12px;font-weight:700;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:#0a4a56;color:#fff;box-shadow:0 2px 6px rgba(9,59,69,.14)}
+.tag{border-radius:9px;padding:8px 10px;color:var(--warn);background:var(--warn-soft);border:1px solid rgba(194,141,81,.2);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:800}
+.link{font-size:12px;color:var(--ink2);text-decoration:none;font-weight:650}
+.link:hover{color:var(--sea)}
+.go{height:41px;padding:0 18px;border-radius:11px;background:#0a5560;color:#fff;font-weight:800;letter-spacing:-.01em;box-shadow:0 5px 11px rgba(8,86,95,.22);display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.go:hover{background:#067b7c}.go:disabled{opacity:.55;cursor:progress}
+.go svg{width:14px;height:14px;fill:currentColor}
+.status{font-size:11.5px;color:var(--ink2);line-height:1.36;max-width:360px;min-width:0}
+.status.busy{color:var(--sea)}.status.err{color:var(--bad);font-weight:650}
+.status.busy:before{content:'';display:inline-block;width:9px;height:9px;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* --- stage -------------------------------------------------------------- */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) clamp(370px,31vw,470px);gap:12px;padding:12px 14px 12px;background:var(--paper);min-height:0;position:relative;overflow:hidden}
+.stage.wide{grid-template-columns:minmax(0,1fr) clamp(420px,40vw,620px)}
+.mapwrap{position:relative;background:var(--mapbg);border-radius:18px;box-shadow:0 4px 24px rgba(14,51,60,.10);border:1px solid rgba(17,75,87,.13);isolation:isolate;overflow:hidden;min-height:0}
+.mapwrap>#map{position:absolute;inset:0;z-index:0;background:var(--mapbg)}
+.map-index{position:absolute;top:16px;left:58px;z-index:500;display:flex;gap:7px;align-items:center;font-size:9px;letter-spacing:.13em;font-weight:800;border-radius:99px;color:#effffc;background:rgba(5,44,58,.83);backdrop-filter:blur(12px);padding:9px 14px;pointer-events:none;box-shadow:0 3px 15px rgba(10,53,63,.12);text-transform:uppercase;max-width:calc(100% - 130px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-ping{height:7px;width:7px;background:#51d9c4;border-radius:50%;display:inline-block;flex:none;box-shadow:0 0 0 4px rgba(81,217,196,.13)}
+.map-index .sl{color:#7ab0b7}
+.map-helper{position:absolute;right:16px;bottom:24px;z-index:500;display:flex;align-items:center;gap:11px;padding:11px 15px;max-width:290px;border-radius:12px;background:rgba(5,44,58,.83);color:#fff;backdrop-filter:blur(13px);pointer-events:none}
+.map-helper .mh-i{display:grid;place-items:center;width:29px;height:29px;font-size:20px;font-weight:300;border:1px solid rgba(155,235,225,.45);color:#b6f3e9;border-radius:50%;flex:none}
+.map-helper strong,.map-helper small{display:block}.map-helper strong{font-size:12px}.map-helper small{font-size:10px;color:#aad6d9;line-height:1.4;margin-top:1px}
+.legend{position:absolute;left:16px;bottom:24px;z-index:500;padding:12px 15px 10px;background:rgba(250,255,254,.97);border:1px solid rgba(24,79,88,.12);border-radius:13px;width:min(310px,calc(100% - 32px));box-shadow:0 8px 24px rgba(4,35,47,.16);color:#174653;font-size:11px}
+.legend h3{font-size:12.5px;font-weight:800;display:flex;justify-content:space-between;gap:8px}.legend h3 span{font-size:11px;color:#67828b;font-weight:600}
+.legend .rampbar{height:10px;border-radius:9px;margin-top:9px}
+.legend .lticks{display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px;color:#66818a}
+.legend .sw{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px}.legend .sw span{display:inline-flex;align-items:center;gap:6px}
+.legend .sw i{width:12px;height:12px;border-radius:3px;display:inline-block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.legend p{font-size:10.5px;color:#6d858e;margin-top:6px}
+.leaflet-container{font:inherit;background:var(--mapbg)}
+.leaflet-control-zoom,.leaflet-bar{border:1px solid rgba(24,79,88,.14)!important;border-radius:12px!important;overflow:hidden;box-shadow:0 8px 25px rgba(4,35,47,.16)!important}
+.leaflet-bar a{width:36px!important;height:36px!important;line-height:36px!important;color:#3c6672!important;background:rgba(250,255,254,.96)!important}
+.leaflet-bar a:hover{background:#e5f5f2!important;color:#0b6266!important}
+.leaflet-control-layers{border-radius:12px!important;border:1px solid rgba(24,79,88,.14)!important;box-shadow:0 8px 25px rgba(4,35,47,.16)!important;background:rgba(250,255,254,.97)!important;color:#174653;font-size:12px}
+.leaflet-control-layers-expanded{padding:9px 12px 9px 9px!important}
+.leaflet-popup-content-wrapper{border-radius:12px;background:#082f40;color:#fff;box-shadow:0 8px 24px rgba(3,32,42,.25)}
+.leaflet-popup-tip{background:#082f40}.leaflet-popup-content{margin:11px 14px;font-size:12px;line-height:1.45}
+.leaflet-popup-content b{color:#9cefe3}.leaflet-container a.leaflet-popup-close-button{color:#9cc}
+.leaflet-tooltip{background:#082f40;color:#fff;border:0;border-radius:8px;box-shadow:0 6px 18px rgba(3,32,42,.25);font-size:11.5px;padding:5px 9px}
+.leaflet-tooltip-top:before{border-top-color:#082f40}
+.leaflet-control-attribution{font-size:9.5px!important;background:rgba(255,255,255,.7)!important;border-radius:6px 0 0 0}
+.atoll-label{background:none;border:0;box-shadow:none;color:#fff;font-weight:800;font-size:10.5px;letter-spacing:.04em;text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 8px rgba(0,0,0,.5);padding:0}
+.atoll-label:before{display:none}
+
+/* --- dark reading panel -------------------------------------------------- */
+.panel{--ink:#f0fbfb;--ink2:#a9c9cf;--ink3:#83abb5;--line:rgba(192,230,231,.17);--line2:rgba(192,230,231,.10);--raise:#103b4c;--panel:#082d3d;--sea:#64ded2;--sea-soft:rgba(100,222,210,.10);--accent:#f4b980;--warn:#ffcf91;--warn-soft:rgba(255,190,110,.10);--bad:#ff8f84;
+ background:linear-gradient(160deg,#0c3545,#082b3b 65%,#092f41);color:var(--ink);border:1px solid rgba(134,203,209,.15);border-radius:18px;overflow:hidden;box-shadow:0 6px 25px rgba(9,47,58,.12);position:relative;display:flex;flex-direction:column;min-height:0}
+.panel::before{content:'';position:absolute;pointer-events:none;top:0;left:0;right:0;height:115px;background:radial-gradient(ellipse at 100% 0%,rgba(73,181,176,.20),transparent 60%)}
+.panel-label{z-index:1;position:relative;display:flex;align-items:center;gap:9px;padding:18px 20px 10px;font-size:9.5px;font-weight:800;letter-spacing:.14em;color:#85d4cd;text-transform:uppercase}
+.panel-label .cnt{margin-left:auto;color:#779ca6;font-size:10px;letter-spacing:.08em}
+.tabs{z-index:1;position:relative;display:flex;border-bottom:1px solid rgba(218,248,250,.13);padding:0 10px;gap:2px;overflow-x:auto;scrollbar-width:none;flex:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;padding:11px 8px 12px;font-size:12px;font-weight:700;color:#91b6c0;border-bottom:2px solid transparent;line-height:1.2;transition:.2s ease;white-space:nowrap}
+.tabs button:hover{color:#e1fbf8}
+.tabs button[aria-selected="true"]{color:#e9fffb;border-color:#64ddd0}
+.pane{z-index:1;position:relative;padding:22px 21px 30px;overflow:auto;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:#477b84 transparent}
+.pane[hidden]{display:none}
+.pt-head .k{display:block;font-size:9px;color:#68cfc7;letter-spacing:.16em;font-weight:800;margin-bottom:9px;text-transform:uppercase}
+.pt-head h2{font:800 clamp(20px,1.6vw,24px)/1.13 var(--headfont);letter-spacing:-.045em;color:#f4f9f7}
+.pt-head p{color:#98bac5;font-size:11.5px;margin-top:7px;line-height:1.5}
+.hero{position:relative;isolation:isolate;overflow:hidden;min-height:150px;display:grid;align-items:center;gap:6px;grid-template-columns:minmax(0,1fr) auto;padding:20px 18px 18px;margin:18px 0 14px;border-radius:16px;border:1px solid rgba(125,234,216,.25);background:linear-gradient(135deg,#116476 0%,#0a5365 62%,#0b465b 100%);box-shadow:0 12px 24px rgba(1,22,32,.25)}
+.hero::after{content:'';position:absolute;z-index:-1;right:-52px;top:-75px;width:250px;height:250px;border:1px solid rgba(220,255,247,.13);border-radius:50%;box-shadow:0 0 0 26px rgba(220,255,247,.035),0 0 0 60px rgba(220,255,247,.025),0 0 0 98px rgba(220,255,247,.018)}
+.hero .big{font:800 clamp(44px,4.2vw,64px)/1.03 var(--headfont);letter-spacing:-.07em;color:#fff;white-space:nowrap}
+.hero .big small{font:700 19px var(--headfont);margin-left:6px;color:#b9f3e8;letter-spacing:-.03em}
+.hero .cap{font-size:10.5px;color:#d0e7eb;margin-top:8px;max-width:260px;line-height:1.45}
+.hero .side{text-align:right;font-size:11px;color:#cdeeea;line-height:1.5}
+.hero .side b{display:block;font:800 22px/1.1 var(--headfont);color:#fff;letter-spacing:-.04em}
+.hero.warm{background:linear-gradient(135deg,#7a4a26 0%,#6a3c20 62%,#5b321c 100%);border-color:rgba(255,206,150,.3)}
+.hero.bad{background:linear-gradient(135deg,#7b2b2f 0%,#64232a 62%,#521d25 100%);border-color:rgba(255,160,150,.3)}
+.facts{display:grid;gap:10px;grid-template-columns:1fr 1fr;margin-top:11px}
+.facts.three{grid-template-columns:1fr 1fr 1fr}
+.facts>div{display:flex;flex-direction:column;align-items:flex-start;gap:8px;justify-content:space-between;min-width:0;min-height:80px;padding:13px 13px;border:1px solid rgba(193,236,233,.10);border-radius:13px;background:rgba(213,243,239,.045)}
+.facts dt{font-size:10.5px;font-weight:650;color:#9cbcc6;line-height:1.3}
+.facts dd{font:800 21px/1 var(--headfont);letter-spacing:-.04em;color:#f4fbf9;margin:0}
+.facts dd small{font:600 11px var(--font);color:#a4cbd0;margin-left:4px;letter-spacing:0}
+.facts dd.up{color:#ffb38a}.facts dd.down{color:#8fe6da}
+.sub{display:flex;gap:7px;flex-wrap:wrap;align-items:baseline;font-size:13px;font-weight:700;margin:24px 0 11px;color:#e9f6f7}
+.sub span{font-size:10.5px;color:#95b7c3;font-weight:500}
+.chart{position:relative;padding:12px 10px 8px;border-radius:12px;background:rgba(5,35,49,.37);border:1px solid rgba(193,236,233,.10);height:250px}
+.chart.tall{height:320px}.chart.short{height:190px}
+.chart canvas{width:100%!important;height:100%!important}
+.chart .dl{position:absolute;top:6px;right:6px;z-index:2;width:26px;height:26px;border-radius:7px;color:#9fd2d3;display:grid;place-items:center;opacity:.55}
+.chart .dl:hover{opacity:1;background:rgba(103,224,208,.15)}
+.chart .dl svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11px;margin:10px 2px 0;color:#acc8d0}
+.key span{display:inline-flex;align-items:center;gap:6px}.key i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.note{font-size:11px;line-height:1.6;color:#8fafb8;margin-top:14px}
+.note b{color:#cfe9ec}
+.callout{font-size:11.5px;line-height:1.55;padding:11px 13px;border-radius:11px;background:var(--warn-soft);border:1px solid rgba(255,206,145,.22);color:#ffe2bb;margin-top:12px}
+.callout.ok{background:rgba(100,222,210,.08);border-color:rgba(100,222,210,.25);color:#c9f6ef}
+.callout.bad{background:rgba(255,120,110,.09);border-color:rgba(255,140,130,.28);color:#ffd0ca}
+.empty{color:#bfdbe0;font-size:12.5px;line-height:1.6;padding:26px 6px;text-align:center}
+.empty b{display:block;font:800 18px var(--headfont);color:#effcfb;margin-bottom:6px;letter-spacing:-.03em}
+.acts{display:flex;flex-wrap:wrap;margin-top:16px;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:10px;background:rgba(103,224,208,.09);border:1px solid rgba(103,224,208,.15);color:#b6f5ea;font-size:11.5px;font-weight:700}
+.btn:hover{background:rgba(103,224,208,.16);border-color:rgba(103,224,208,.35)}
+.btn.primary{background:#64ded2;color:#06303c;border-color:#64ded2}
+.btn.primary:hover{background:#86ebe0}
+.btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tbl{width:100%;border-collapse:collapse;color:#d3ebef;font-size:11.5px}
+.tbl th{font-size:9px;color:#88aab5;text-transform:uppercase;letter-spacing:.09em;text-align:left;padding:7px 4px;border-bottom:1px solid rgba(183,228,227,.16);font-weight:800;position:sticky;top:0;background:#0a3242;cursor:default}
+.tbl th.s{cursor:pointer}.tbl th.s:hover{color:#dff}
+.tbl td{border-bottom:1px solid rgba(183,228,227,.1);padding:8px 4px;vertical-align:top}
+.tbl td.n,.tbl th.n{text-align:right}
+.tbl tr.c{cursor:pointer}.tbl tr.c:hover td{background:rgba(95,220,210,.08)}
+.tbl tr.on td{background:rgba(95,220,210,.12)}
+.tblwrap{max-height:340px;overflow:auto;border-radius:10px;border:1px solid rgba(193,236,233,.10)}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.03em}
+.pill.g{background:rgba(100,222,210,.15);color:#8ff0e2}.pill.r{background:rgba(255,120,110,.16);color:#ffaca3}.pill.y{background:rgba(255,200,120,.15);color:#ffd49a}.pill.b{background:rgba(160,190,255,.15);color:#bcd0ff}
+
+/* form controls inside the dark panel */
+.form{display:grid;gap:15px}
+.fld{display:grid;gap:6px;min-width:0}
+.fld>label,.fld>.lab{font-size:9.5px;font-weight:800;letter-spacing:.13em;color:#85d4cd;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
+.fld>label output,.fld>.lab output{color:#f2d1a8;letter-spacing:.02em;font-size:11px;text-transform:none}
+.fld .hint,.form>.hint{font-size:10.5px;color:#88a9b3;line-height:1.5}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.panel select,.panel input[type=number],.panel input[type=text],.panel input[type=date],.panel textarea{width:100%;min-width:0;height:38px;padding:7px 11px;border-radius:10px;border:1px solid rgba(193,236,233,.18);background:#0a3a4b;color:#effbfb;font-weight:600;font-size:12.5px}
+.panel textarea{height:80px;font-family:ui-monospace,Consolas,monospace;font-size:11px;font-weight:400}
+.panel select{appearance:none;background:#0a3a4b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%2385d4cd' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 9px center/12px;padding-right:28px}
+.panel select:focus,.panel input:focus{outline:0;border-color:#64ded2;box-shadow:0 0 0 3px rgba(100,222,210,.15)}
+.panel input[type=range]{width:100%;accent-color:#64ded2}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;border:1px solid rgba(193,236,233,.18);font-size:11.5px;font-weight:650;color:#c2dfe3;cursor:pointer;user-select:none}
+.chips input{accent-color:#64ded2;margin:0}
+.chips label:has(input:checked){background:rgba(100,222,210,.13);border-color:rgba(100,222,210,.45);color:#effcfa}
+.chips i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.pseg{display:flex;gap:2px;padding:3px;border-radius:10px;border:1px solid rgba(193,236,233,.16);background:rgba(4,30,42,.45)}
+.pseg button{flex:1;padding:7px 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:#9cc2ca;white-space:nowrap}
+.pseg button[aria-pressed="true"]{background:#64ded2;color:#06303c}
+.prog{height:5px;border-radius:9px;background:rgba(193,236,233,.12);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3fc1b7,#f2c38f);transition:width .25s}
+.log{font:11px/1.55 ui-monospace,Consolas,monospace;color:#9cc3ca;max-height:150px;overflow:auto;padding:9px 11px;margin-top:10px;border-radius:10px;background:rgba(3,25,35,.5);border:1px solid rgba(193,236,233,.08);white-space:pre-wrap}
+.log .e{color:#ff9d93}.log .ok{color:#8ff0e2}
+.stripes{display:flex;height:64px;border-radius:10px;overflow:hidden;border:1px solid rgba(193,236,233,.12)}
+.stripes i{flex:1;min-width:0}
+.heat{display:grid;gap:1px;font-size:9px;color:#9cc2ca}
+.heat b{font-weight:700}
+.heat span{display:block;height:15px;border-radius:2px}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;background:rgba(4,25,34,.55);backdrop-filter:blur(4px);padding:16px}
+.modal[hidden]{display:none}
+.modal .box{background:var(--panel);color:var(--ink);max-width:720px;width:100%;max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:20px;padding:28px 30px;box-shadow:0 25px 75px rgba(3,36,47,.28)}
+.modal h2{font:800 26px/1.15 var(--headfont);letter-spacing:-.055em;margin-bottom:10px}
+.modal h3{font:800 15px var(--headfont);letter-spacing:-.03em;margin:18px 0 6px}
+.modal p,.modal li{font-size:13px;color:var(--ink2);line-height:1.6}
+.modal ul{padding-left:18px;margin-top:4px}
+.modal .callout{color:var(--warn);background:var(--warn-soft);border:1px solid var(--line);border-left:4px solid #dc9f63}
+.modal .x{float:right}
+.modal .credit{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink3)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:4000;background:#082f40;color:#fff;padding:10px 16px;border-radius:11px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:90vw}
+.toast[hidden]{display:none}.toast.err{background:#7b2b2f}
+
+/* --- responsive --------------------------------------------------------- */
+@media(max-width:1380px){.brand-sub{display:none}.status{max-width:240px}}
+@media(max-width:1110px){
+ .bar{gap:10px}.brand svg{padding:8px;width:29px;height:29px;border-radius:14px}.brand-name{font-size:23px}
+ .stage,.stage.wide{grid-template-columns:minmax(0,1fr) 380px;gap:9px;padding:9px}
+}
+@media(max-width:860px){
+ body{overflow:auto}
+ .app{height:auto;min-height:100dvh;grid-template-rows:auto auto}
+ .bar{padding:10px 12px 11px;gap:8px;min-height:0;flex-wrap:wrap}
+ .brand svg{width:26px;height:26px;padding:7px;border-radius:12px}.brand-name{font-size:22px}.brand-kicker{font-size:7.5px;letter-spacing:.1em}
+ .bar-pick{order:3;flex:1 1 100%;gap:7px}
+ .bar-end{margin-left:auto;gap:6px}.bar-end .ib{width:34px;height:34px}.tag{display:none}
+ .sel select,.inp,.go{height:36px;font-size:12px}
+ .status{max-width:100%;flex:1 1 100%}
+ .stage,.stage.wide{display:flex;flex-direction:column;padding:7px;gap:8px;overflow:visible}
+ .mapwrap{height:58vh;min-height:330px;border-radius:14px;flex:none}
+ .panel{min-height:70vh;border-radius:15px}
+ .pane{overflow:visible}
+ .map-helper{display:none}
+ .legend{bottom:16px;left:9px;max-width:250px;padding:9px 11px 7px}
+ .legend p{display:none}
+ .map-index{left:52px;top:11px;font-size:8px;padding:7px 10px}
+ .facts.three{grid-template-columns:1fr 1fr}
+}
+@media(max-width:450px){
+ .brand-kicker{display:none}.link{display:none}
+ .hero .big{font-size:42px}.row3{grid-template-columns:1fr 1fr}
+}
+@media print{.bar-end,.go,.tabs,.acts,.chart .dl{display:none!important}body{overflow:visible}}
+
+</style>
+<style>
+.views{position:absolute;inset:0;display:grid;grid-template-columns:1fr;gap:0}
+.views.split{grid-template-columns:1fr 1fr;gap:2px;background:#0b3341}
+.views>div{position:relative;min-width:0}
+#mapA,#mapB{position:absolute;inset:0}
+#view3d{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,#13465a,#061c26);display:none}
+#view3d canvas{display:block}
+.vlabel{position:absolute;z-index:550;bottom:14px;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:99px;background:rgba(5,44,58,.85);color:#e9fffb;font-size:11px;font-weight:800;letter-spacing:.06em;pointer-events:none;white-space:nowrap}
+.swipebar{position:absolute;z-index:560;top:0;bottom:0;width:4px;background:#f2b376;cursor:ew-resize;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.swipebar::after{content:'⇆';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:#f2b376;color:#2a1a08;display:grid;place-items:center;font-weight:900;font-size:14px}
+.readout{position:absolute;z-index:600;pointer-events:none;padding:7px 10px;border-radius:10px;background:rgba(4,30,41,.92);color:#fff;font-size:11.5px;line-height:1.45;white-space:nowrap;display:none;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.readout b{font:800 15px var(--headfont);color:#9cefe3;letter-spacing:-.02em}
+.readout .c2{color:#f6c38f}
+.pal{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.pal button{border-radius:10px;padding:5px;border:1.5px solid rgba(193,236,233,.15);text-align:left;font-size:10.5px;font-weight:700;color:#cfe8eb}
+.pal button i{display:block;height:16px;border-radius:6px;margin-bottom:5px}
+.pal button[aria-pressed=true]{border-color:#64ded2;box-shadow:0 0 0 2px rgba(100,222,210,.25)}
+.banner{position:absolute;z-index:700;left:16px;right:16px;top:60px;padding:13px 16px;border-radius:12px;background:#7b2b2f;color:#fff;font-size:12.5px;line-height:1.5;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.banner[hidden]{display:none}
+.d3ctl{position:absolute;z-index:5;right:14px;top:14px;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(4,30,41,.85);color:#dff;font-size:11px;width:200px}
+.d3ctl label{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.d3ctl input[type=range]{width:100%;accent-color:#64ded2}
+.d3ctl select{background:#0a3a4b;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:4px}
+.d3ctl button{padding:6px;border-radius:7px;background:#64ded2;color:#06303c;font-weight:800}
+.drawing .leaflet-container{cursor:crosshair!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <a class="brand" href="#" aria-label="funmin, bathymetry">
+      <svg viewBox="0 0 32 32"><path d="M3 8c3-2 5-2 8 0s5 2 8 0 5-2 8-1"/><path d="M3 15c4 1 7 6 12 7s9-4 14-3" opacity=".75"/><path d="M3 23c5 2 8 5 12 5s9-3 14-2" opacity=".5"/></svg>
+      <span class="brand-lockup"><span class="brand-name">funmin<span class="brand-stop">.</span></span><span class="brand-kicker">Bathymetry / Maldives</span></span>
+    </a>
+    <div class="brand-sub"><b>How deep the lagoons and reefs are.</b><small>Research Development Office, The Maldives National University<br>shuaib.rasheed@mnu.edu.mv</small></div>
+    <div class="bar-pick">
+      <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-v="2d" aria-pressed="true">2D</button><button data-v="split" aria-pressed="false">Side by side</button><button data-v="swipe" aria-pressed="false">Swipe</button><button data-v="3d" aria-pressed="false">3D</button></div>
+      <label class="sel"><span class="vh">Compare with</span><select id="cmpSel"></select></label>
+      <p class="status" id="status">Loading…</p>
+    </div>
+    <div class="bar-end">
+      <button class="ib" id="themeBtn" aria-label="Switch between light and dark"><svg viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5A5 5 0 0 1 8 1.5Z"/></svg></button>
+      <span class="tag" id="dataTag">SDB</span>
+      <button class="link" id="aboutBtn">About</button>
+    </div>
+  </header>
+  <main class="stage wide">
+    <section class="mapwrap" id="mapwrap">
+      <div class="views" id="views">
+        <div id="paneA"><div id="mapA"></div><div class="vlabel" id="labA" hidden></div></div>
+        <div id="paneB" style="display:none"><div id="mapB"></div><div class="vlabel" id="labB"></div></div>
+      </div>
+      <div id="view3d"><div class="d3ctl">
+        <label>Vertical ×<output id="exOut">20</output></label><input type="range" id="ex3" min="1" max="100" value="20">
+        <label>Surface<select id="surf3"><option value="sdb">Main dataset</option><option value="cmp">Comparison</option><option value="both">Both, side by side</option></select></label>
+        <label>Detail<select id="res3"><option value="256">Fast</option><option value="512" selected>Normal</option><option value="900">High</option></select></label>
+        <label><span>Sea surface</span><input type="checkbox" id="water3" checked></label>
+        <label><span>Wireframe</span><input type="checkbox" id="wire3"></label>
+        <label><span>Auto-rotate</span><input type="checkbox" id="rot3"></label>
+        <button id="rebuild3">Rebuild from map view</button><button id="snap3">Save picture</button>
+        <small style="color:#9cc2ca;line-height:1.4">Drag to rotate, right-drag to pan, scroll to zoom. The model covers the area the 2D map showed: go back to 2D, frame another area, and return to 3D to change it.</small>
+      </div></div>
+      <div class="map-index" id="mapIndex"><span class="status-ping"></span> <span id="dsName">Bathymetry</span></div>
+      <div class="readout" id="readout"></div>
+      <div class="legend" id="legend"></div>
+      <div class="banner" id="banner" hidden></div>
+    </section>
+    <aside class="panel">
+      <div class="panel-label"><span class="status-ping"></span> Depth<span class="cnt" id="cnt">–</span></div>
+      <nav class="tabs" id="tabs">
+        <button data-tab="style" aria-selected="true">Colours</button>
+        <button data-tab="explore">Explore</button>
+        <button data-tab="profile">Profile</button>
+        <button data-tab="area">Area &amp; volume</button>
+        <button data-tab="compare">Compare</button>
+        <button data-tab="data">Data</button>
+      </nav>
+
+      <div class="pane" id="pane-style">
+        <div class="pt-head"><span class="k" id="dsK">Dataset</span><h2 id="dsTitle">Bathymetry</h2><p id="dsInfo"></p></div>
+        <div class="form" style="margin-top:18px">
+          <div class="fld"><span class="lab">Colour scheme</span><div class="pal" id="pal"></div></div>
+          <div class="row2">
+            <div class="fld"><label>Shallowest colour at <output>m</output></label><input type="number" id="rMax" step="0.5"></div>
+            <div class="fld"><label>Deepest colour at <output>m</output></label><input type="number" id="rMin" step="1"></div>
+          </div>
+          <div class="chips" id="rangePresets"><label><input type="radio" name="rp" value="auto" checked> Data range</label><label><input type="radio" name="rp" value="0,-10"> 0–10 m</label><label><input type="radio" name="rp" value="0,-30"> 0–30 m</label><label><input type="radio" name="rp" value="0,-60"> 0–60 m</label><label><input type="radio" name="rp" value="0,-500"> 0–500 m</label></div>
+          <div class="row3">
+            <div class="fld"><label>Classes</label><select id="classes"><option value="0">Smooth</option><option value="5">5</option><option value="8">8</option><option value="12">12</option><option value="20">20</option></select></div>
+            <div class="fld"><label>Stretch</label><select id="stretch"><option value="lin">Linear</option><option value="sqrt" selected>Shallow detail (√)</option><option value="log">Strong shallow (log)</option><option value="eq">Equalised</option></select></div>
+            <div class="fld"><label>Reverse</label><select id="rev"><option value="0">No</option><option value="1">Yes</option></select></div>
+          </div>
+          <div class="row3">
+            <div class="fld"><label>Hillshade</label><select id="hs"><option value="0">Off</option><option value="1" selected>Soft</option><option value="2">Strong</option></select></div>
+            <div class="fld"><label>Sun from <output id="azOut">315°</output></label><input type="range" id="az" min="0" max="359" value="315"></div>
+            <div class="fld"><label>Relief × <output id="hsxOut">6</output></label><input type="range" id="hsx" min="1" max="40" value="6"></div>
+          </div>
+          <div class="row3">
+            <div class="fld"><label>Contours</label><select id="ct"><option value="">Off</option><option value="chart" selected>0, 2, 5, 10, 20 m</option><option value="1">every 1 m</option><option value="2">every 2 m</option><option value="5">every 5 m</option><option value="10">every 10 m</option><option value="50">every 50 m</option></select></div>
+            <div class="fld"><label>Labels</label><select id="ctl"><option value="1" selected>On</option><option value="0">Off</option></select></div>
+            <div class="fld"><label>Opacity <output id="opOut">90 %</output></label><input type="range" id="op" min="0.1" max="1" step="0.05" value="0.9"></div>
+          </div>
+          <div class="fld"><label>Highlight a depth band <output id="hlOut">off</output></label><div class="row2"><input type="number" id="hl0" placeholder="from m (e.g. 2)" step="0.5"><input type="number" id="hl1" placeholder="to m (e.g. 5)" step="0.5"></div><span class="hint">Everything outside the band is greyed out, e.g. where a boat with 2 m draught can go, or where the lagoon is 10–20 m.</span></div>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-explore" hidden>
+        <div class="pt-head"><span class="k">Point readout</span><h2>Move over the map</h2><p>Depth under the cursor is shown on the map. Click to pin a point here.</p></div>
+        <div class="tblwrap" style="margin-top:14px"><table class="tbl" id="tPins"><tr><td style="color:#9cc2ca">No points pinned yet.</td></tr></table></div>
+        <div class="acts"><button class="btn" id="clearPins">Clear</button><button class="btn" id="dlPins">Download (CSV)</button></div>
+        <div class="sub">Depth distribution <span>whole dataset</span></div>
+        <div class="chart"><canvas id="cHist"></canvas></div>
+        <dl class="facts three" id="dsFacts"></dl>
+      </div>
+
+      <div class="pane" id="pane-profile" hidden>
+        <div class="pt-head"><span class="k">Cross-section</span><h2>Depth profile</h2><p>Click points on the map to draw a line across a reef, channel or lagoon; double-click to finish.</p></div>
+        <div class="acts"><button class="btn primary" id="profBtn">✎ Draw a profile line</button><button class="btn" id="profClear">Clear</button><button class="btn" id="profCsv">CSV</button></div>
+        <div class="chart tall" style="margin-top:14px"><canvas id="cProf"></canvas></div>
+        <dl class="facts three" id="profFacts"></dl>
+        <p class="note">The profile samples the most detailed tiles available. The comparison dataset is drawn along the same line when one is loaded, which shows how much detail global grids miss on atolls.</p>
+      </div>
+
+      <div class="pane" id="pane-area" hidden>
+        <div class="pt-head"><span class="k">Areas and volumes</span><h2>Measure a lagoon, harbour or reef</h2><p>Draw a polygon on the map (click corners, double-click to finish).</p></div>
+        <div class="acts"><button class="btn primary" id="areaBtn">✎ Draw an area</button><button class="btn" id="areaClear">Clear</button></div>
+        <div class="row3" style="margin-top:14px">
+          <div class="fld"><label>Water level <output>m</output></label><input type="number" id="wl" value="0" step="0.1"><span class="hint">Above the data's zero, e.g. +0.5 for high tide.</span></div>
+          <div class="fld"><label>Target depth <output>m</output></label><input type="number" id="tgt" value="5" step="0.5"><span class="hint">For dredging: material to remove to reach this depth.</span></div>
+          <div class="fld"><label>Detail</label><select id="areaZ"><option value="0">Best</option><option value="1">Faster</option></select></div>
+        </div>
+        <div class="hero" id="arHero" style="margin-top:14px" hidden><div><div class="big" id="arBig"></div><div class="cap" id="arCap"></div></div><div class="side" id="arSide"></div></div>
+        <dl class="facts three" id="arFacts"></dl>
+        <div class="sub">Area by depth band</div>
+        <div class="chart"><canvas id="cArea"></canvas></div>
+        <div class="sub">Hypsometry <span>area shallower than each depth</span></div>
+        <div class="chart short"><canvas id="cHyp"></canvas></div>
+      </div>
+
+      <div class="pane" id="pane-compare" hidden>
+        <div class="pt-head"><span class="k">Global datasets</span><h2>Compare with ETOPO, GEBCO, SRTM15+</h2><p>Global grids are 15 arc-seconds (~460 m): coarser than most atoll islands. Load one to see the difference side by side, as a swipe, as a difference map, and in numbers.</p></div>
+        <div class="fld" style="margin-top:14px"><label>Dataset</label><select id="cmpSel2"></select></div>
+        <div class="acts"><button class="btn primary" id="cmpLoad">Load and compare</button><button class="btn" id="diffBtn">Show difference map</button></div>
+        <div class="prog"><i id="cmpProg"></i></div>
+        <div class="hero" id="cpHero" style="margin-top:14px" hidden><div><div class="big" id="cpBig"></div><div class="cap" id="cpCap"></div></div><div class="side" id="cpSide"></div></div>
+        <dl class="facts three" id="cpFacts"></dl>
+        <div class="sub">Depth against depth <span>each point is one global grid cell</span></div>
+        <div class="chart tall"><canvas id="cScat"></canvas></div>
+        <div class="sub">Agreement by depth</div>
+        <div class="tblwrap"><table class="tbl" id="tBand"></table></div>
+        <p class="note">Each global cell is compared with the mean of the main dataset over the same ~460 m cell. Global datasets: NOAA NCEI ETOPO 2022, GEBCO Compilation Group (GEBCO 2020), Tozer et al. SRTM15+, served by NOAA CoastWatch ERDDAP. Vertical datums differ (the global grids use EGM2008 ≈ mean sea level), so a constant offset of a few tenths of a metre is expected.</p>
+      </div>
+
+      <div class="pane" id="pane-data" hidden>
+        <div class="pt-head"><span class="k">Downloads</span><h2>Take it with you</h2></div>
+        <div class="acts" style="flex-direction:column;align-items:stretch">
+          <button class="btn" id="dlView">Current map view as picture (PNG)</button>
+          <button class="btn" id="dlLegend">Colour legend (PNG)</button>
+          <button class="btn" id="dlGrid">Depths of the current view (CSV grid, lon/lat/depth)</button>
+          <button class="btn" id="dlGeo">Drawn profile and areas (GeoJSON)</button>
+        </div>
+        <p class="note" id="srcNote"></p>
+      </div>
+    </aside>
+  </main>
+</div>
+<script>
+/* ==========================================================================
+   Atoll geophysical suite: shared helpers
+   Research Development Office, The Maldives National University
+   ========================================================================== */
+const U = (() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'html') e.innerHTML = v;
+      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+    return e;
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (x, d = 1) => (x == null || !isFinite(x)) ? '–' : Number(x).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const sfmt = (x, d = 1) => (x == null || !isFinite(x)) ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + fmt(Math.abs(x), d);
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  /* ------------------------------------------------------------- storage */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('atoll.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('atoll.' + k, JSON.stringify(v)); } catch (e) { } }
+  };
+
+  /* --------------------------------------------------------------- theme */
+  function initTheme(btn) {
+    const root = document.documentElement;
+    let t = store.get('theme', null);
+    if (!t) t = matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    const apply = v => { root.dataset.theme = v; store.set('theme', v); document.dispatchEvent(new CustomEvent('themechange', { detail: v })); };
+    apply(t);
+    if (btn) btn.addEventListener('click', () => apply(root.dataset.theme === 'dark' ? 'light' : 'dark'));
+  }
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+
+  /* ---------------------------------------------------------------- tabs */
+  function tabs(container, onChange) {
+    const btns = $$('button[data-tab]', container);
+    const show = name => {
+      btns.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'));
+      $$('.pane', container.parentElement).forEach(p => p.hidden = p.id !== 'pane-' + name);
+      onChange && onChange(name);
+      requestAnimationFrame(() => Object.values(charts).forEach(c => { try { c.resize(); } catch (e) { } }));
+    };
+    btns.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+    return show;
+  }
+  function pseg(el, onChange) {
+    const btns = $$('button', el);
+    btns.forEach(b => b.addEventListener('click', () => {
+      btns.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      onChange && onChange(b.dataset.v);
+    }));
+    return () => (btns.find(b => b.getAttribute('aria-pressed') === 'true') || {}).dataset?.v;
+  }
+
+  /* -------------------------------------------------------------- status */
+  let statusEl = null;
+  function status(msg, kind = '') {
+    statusEl = statusEl || $('#status');
+    if (!statusEl) return;
+    statusEl.textContent = msg || '';
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  let toastT;
+  function toast(msg, err) {
+    let t = $('#toast');
+    if (!t) { t = h('div', { id: 'toast', class: 'toast', role: 'status' }); document.body.append(t); }
+    t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, err ? 6500 : 3200);
+  }
+
+  /* --------------------------------------------------------------- fetch */
+  const cache = new Map();
+  async function getJSON(url, { timeout = 45000, retries = 2, useCache = true } = {}) {
+    if (useCache && cache.has(url)) return cache.get(url);
+    let lastErr;
+    for (let a = 0; a <= retries; a++) {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeout);
+      try {
+        const r = await fetch(url, { signal: ctl.signal });
+        clearTimeout(tm);
+        if (!r.ok) {
+          let reason = '';
+          try { const j = await r.json(); reason = j.reason || j.error || j.message || ''; } catch (e) { }
+          const err = new Error(`HTTP ${r.status}${reason ? ': ' + reason : ''}`); err.status = r.status;
+          if (r.status === 400 || r.status === 404) throw err;
+          lastErr = err;
+        } else {
+          const j = await r.json();
+          if (useCache) cache.set(url, j);
+          return j;
+        }
+      } catch (e) {
+        clearTimeout(tm);
+        lastErr = e.name === 'AbortError' ? new Error('the request timed out') : e;
+        if (e.status === 400 || e.status === 404) throw e;
+      }
+      if (a < retries) await sleep(1200 * (a + 1));
+    }
+    throw lastErr;
+  }
+
+  /* ------------------------------------------------------------ download */
+  function download(name, data, type = 'text/plain') {
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    const a = h('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function csv(name, rows) {
+    const q = v => { if (v == null) return ''; const s = typeof v === 'number' ? (isFinite(v) ? String(+v.toFixed(6)) : '') : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    download(name, rows.map(r => r.map(q).join(',')).join('\n'), 'text/csv');
+  }
+
+  /* -------------------------------------------------------------- charts */
+  const charts = {};
+  const PAL = ['#7ce8d7', '#e8bc82', '#a5c5d0', '#f08a7a', '#b9a6f2', '#9bd67c', '#f2d675', '#f29bc4', '#6fb7ff', '#d9e3e6'];
+  const DL = '<svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>';
+  function chartDefaults() {
+    if (!window.Chart) return;
+    const C = window.Chart;
+    C.defaults.font.family = "'DM Sans',system-ui,sans-serif";
+    C.defaults.font.size = 11;
+    C.defaults.color = '#accdd2';
+    C.defaults.borderColor = 'rgba(193,236,233,.10)';
+    C.defaults.maintainAspectRatio = false;
+    C.defaults.animation.duration = 350;
+    C.defaults.plugins.legend.labels.boxWidth = 12;
+    C.defaults.plugins.legend.labels.boxHeight = 3;
+    C.defaults.plugins.legend.labels.padding = 10;
+    C.defaults.plugins.tooltip.backgroundColor = '#041e29';
+    C.defaults.plugins.tooltip.borderColor = 'rgba(124,232,215,.35)';
+    C.defaults.plugins.tooltip.borderWidth = 1;
+    C.defaults.plugins.tooltip.padding = 9;
+    C.defaults.plugins.tooltip.titleColor = '#9cefe3';
+    C.defaults.elements.point.radius = 0;
+    C.defaults.elements.point.hoverRadius = 4;
+    C.defaults.elements.line.borderWidth = 2;
+    C.defaults.elements.line.tension = 0.2;
+    C.defaults.interaction = { mode: 'index', intersect: false };
+  }
+  function chart(id, cfg) {
+    const el = typeof id === 'string' ? document.getElementById(id) : id;
+    if (!el || !window.Chart) return null;
+    const key = el.id;
+    if (charts[key]) { charts[key].destroy(); delete charts[key]; }
+    const wrap = el.parentElement;
+    if (wrap && wrap.classList.contains('chart') && !wrap.querySelector('.dl')) {
+      const b = h('button', { class: 'dl', title: 'Download this chart as PNG', 'aria-label': 'Download chart', html: DL });
+      b.addEventListener('click', () => savePNG(key));
+      wrap.append(b);
+    }
+    cfg.options = cfg.options || {};
+    charts[key] = new window.Chart(el, cfg);
+    return charts[key];
+  }
+  function savePNG(key) {
+    const c = charts[key]; if (!c) return;
+    const src = c.canvas, out = document.createElement('canvas');
+    out.width = src.width; out.height = src.height;
+    const g = out.getContext('2d'); g.fillStyle = '#0a3141'; g.fillRect(0, 0, out.width, out.height); g.drawImage(src, 0, 0);
+    out.toBlob(b => download((document.title.split(' ')[0] || 'chart').replace(/\W/g, '') + '_' + key + '.png', b));
+  }
+  const axis = (title, extra = {}) => Object.assign({ title: { display: !!title, text: title, color: '#88aab5', font: { size: 10.5, weight: '600' } }, grid: { color: 'rgba(193,236,233,.08)' }, ticks: { color: '#9cc2ca' } }, extra);
+
+  /* ---------------------------------------------------------- colour ramps */
+  const RAMPS = {
+    turbo: ['#30123b', '#4662d7', '#36aaf9', '#1ae4b6', '#72fe5e', '#c8ef34', '#faba39', '#f66b19', '#ca2a04', '#7a0403'],
+    sea: ['#e9f7f5', '#b4e7df', '#6fd0c6', '#2fa8a6', '#137b86', '#0b4f63', '#07304a'],
+    rdbu: ['#2166ac', '#4393c3', '#92c5de', '#d1e5f0', '#f7f7f7', '#fddbc7', '#f4a582', '#d6604d', '#b2182b'],
+    brbg: ['#8c510a', '#bf812d', '#dfc27d', '#f6e8c3', '#f5f5f5', '#c7eae5', '#80cdc1', '#35978f', '#01665e'],
+    ndvi: ['#7b4a1e', '#a8743c', '#d9b77a', '#efe4b0', '#c6df8a', '#8cc463', '#4d9a3c', '#1f6b2b', '#0b4019'],
+    heat: ['#fff5d6', '#fdd38a', '#fca55d', '#f2703d', '#d6412c', '#a3192a', '#67001f'],
+    mag: ['#fcfdbf', '#feb078', '#f1605d', '#b73779', '#721f81', '#2c115f'],
+    sun: ['#2b1d4e', '#6a2c70', '#b83b5e', '#f08a4b', '#f9d56e', '#fff6c2']
+  };
+  const hex2rgb = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  function rampRGB(name, t) {
+    const s = RAMPS[name] || RAMPS.turbo; t = clamp(isFinite(t) ? t : 0, 0, 1) * (s.length - 1);
+    const i = Math.min(Math.floor(t), s.length - 2), f = t - i, a = hex2rgb(s[i]), b = hex2rgb(s[i + 1]);
+    return [0, 1, 2].map(k => Math.round(a[k] + (b[k] - a[k]) * f));
+  }
+  const ramp = (name, t) => { const c = rampRGB(name, t); return `rgb(${c[0]},${c[1]},${c[2]})`; };
+  const rampCSS = name => `linear-gradient(90deg,${(RAMPS[name] || RAMPS.turbo).join(',')})`;
+  const alpha = (hex, a) => { const c = hex2rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
+
+  /* ---------------------------------------------------------------- stats */
+  const S = {
+    clean: a => a.filter(v => v != null && isFinite(v)),
+    sum: a => S.clean(a).reduce((s, v) => s + v, 0),
+    mean: a => { const c = S.clean(a); return c.length ? c.reduce((s, v) => s + v, 0) / c.length : NaN; },
+    sd: a => { const c = S.clean(a), m = S.mean(c); return c.length > 1 ? Math.sqrt(c.reduce((s, v) => s + (v - m) ** 2, 0) / (c.length - 1)) : NaN; },
+    min: a => { let m = Infinity; for (const v of a) if (v != null && v < m) m = v; return m === Infinity ? NaN : m; },
+    max: a => { let m = -Infinity; for (const v of a) if (v != null && v > m) m = v; return m === -Infinity ? NaN : m; },
+    q: (a, p) => { const c = S.clean(a).sort((x, y) => x - y); if (!c.length) return NaN; const i = (c.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return c[lo] + (c[hi] - c[lo]) * (i - lo); },
+    median: a => S.q(a, .5),
+    ncdf: z => { const t = 1 / (1 + .2316419 * Math.abs(z)), d = .3989423 * Math.exp(-z * z / 2); let p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; },
+    linreg(x, y) {
+      const P = x.map((v, i) => [v, y[i]]).filter(p => p[0] != null && p[1] != null && isFinite(p[0]) && isFinite(p[1]));
+      const n = P.length; if (n < 3) return { slope: NaN, intercept: NaN, r2: NaN, p: NaN, n };
+      const mx = P.reduce((s, p) => s + p[0], 0) / n, my = P.reduce((s, p) => s + p[1], 0) / n;
+      let sxx = 0, sxy = 0, syy = 0; P.forEach(([a, b]) => { sxx += (a - mx) ** 2; sxy += (a - mx) * (b - my); syy += (b - my) ** 2; });
+      const slope = sxy / sxx, intercept = my - slope * mx, r2 = syy ? (sxy * sxy) / (sxx * syy) : 0;
+      const se = Math.sqrt(Math.max(0, (syy - slope * sxy) / (n - 2)) / sxx), t = se ? slope / se : 0;
+      return { slope, intercept, r2, p: 2 * (1 - S.ncdf(Math.abs(t))), n, se };
+    },
+    sen(x, y) {
+      const P = x.map((v, i) => [v, y[i]]).filter(p => isFinite(p[0]) && isFinite(p[1]) && p[1] != null);
+      const sl = []; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (P[j][0] !== P[i][0]) sl.push((P[j][1] - P[i][1]) / (P[j][0] - P[i][0]));
+      const slope = S.median(sl); const icpt = S.median(P.map(p => p[1] - slope * p[0]));
+      return { slope, intercept: icpt };
+    },
+    mk(y) {
+      const c = S.clean(y), n = c.length; if (n < 4) return { z: NaN, p: NaN, tau: NaN };
+      let s = 0; for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) s += Math.sign(c[j] - c[i]);
+      const v = n * (n - 1) * (2 * n + 5) / 18, z = s > 0 ? (s - 1) / Math.sqrt(v) : s < 0 ? (s + 1) / Math.sqrt(v) : 0;
+      return { z, p: 2 * (1 - S.ncdf(Math.abs(z))), tau: s / (n * (n - 1) / 2) };
+    },
+    roll(a, w) { return a.map((_, i) => { if (i < w - 1) return null; const s = a.slice(i - w + 1, i + 1); const c = S.clean(s); return c.length >= Math.ceil(w * .7) ? S.mean(c) : null; }); },
+    hist(a, lo, hi, nb) { const bins = new Array(nb).fill(0), w = (hi - lo) / nb; for (const v of a) if (v != null && isFinite(v)) { const i = Math.floor((v - lo) / w); if (i >= 0 && i < nb) bins[i]++; else if (v === hi) bins[nb - 1]++; } return bins; }
+  };
+  const sigStars = p => !isFinite(p) ? '' : p < .01 ? '**' : p < .05 ? '*' : '';
+
+  /* ---------------------------------------------------------------- atolls */
+  const ATOLLS = [
+    { id: 'HA', name: 'Haa Alifu', cap: 'Dhidhdhoo', lat: 6.887, lon: 73.114, alat: 6.95, alon: 72.98 },
+    { id: 'HDh', name: 'Haa Dhaalu', cap: 'Kulhudhuffushi', lat: 6.622, lon: 73.07, alat: 6.62, alon: 73.03 },
+    { id: 'Sh', name: 'Shaviyani', cap: 'Funadhoo', lat: 6.15, lon: 73.29, alat: 6.25, alon: 73.2 },
+    { id: 'N', name: 'Noonu', cap: 'Manadhoo', lat: 5.767, lon: 73.41, alat: 5.85, alon: 73.37 },
+    { id: 'R', name: 'Raa', cap: 'Ungoofaaru', lat: 5.668, lon: 73.03, alat: 5.55, alon: 72.97 },
+    { id: 'B', name: 'Baa', cap: 'Eydhafushi', lat: 5.103, lon: 73.07, alat: 5.15, alon: 73.05 },
+    { id: 'Lh', name: 'Lhaviyani', cap: 'Naifaru', lat: 5.444, lon: 73.366, alat: 5.35, alon: 73.5 },
+    { id: 'K', name: 'Kaafu (Malé)', cap: 'Malé', lat: 4.175, lon: 73.509, alat: 4.35, alon: 73.5 },
+    { id: 'AA', name: 'Alifu Alifu', cap: 'Rasdhoo', lat: 4.263, lon: 72.991, alat: 4.1, alon: 72.88 },
+    { id: 'ADh', name: 'Alifu Dhaalu', cap: 'Mahibadhoo', lat: 3.757, lon: 72.969, alat: 3.62, alon: 72.85 },
+    { id: 'V', name: 'Vaavu', cap: 'Felidhoo', lat: 3.471, lon: 73.547, alat: 3.48, alon: 73.48 },
+    { id: 'M', name: 'Meemu', cap: 'Muli', lat: 2.917, lon: 73.58, alat: 2.95, alon: 73.5 },
+    { id: 'F', name: 'Faafu', cap: 'Nilandhoo', lat: 3.057, lon: 72.89, alat: 3.2, alon: 72.95 },
+    { id: 'Dh', name: 'Dhaalu', cap: 'Kudahuvadhoo', lat: 2.671, lon: 72.894, alat: 2.85, alon: 72.9 },
+    { id: 'Th', name: 'Thaa', cap: 'Veymandoo', lat: 2.188, lon: 73.095, alat: 2.35, alon: 73.1 },
+    { id: 'L', name: 'Laamu', cap: 'Fonadhoo', lat: 1.833, lon: 73.502, alat: 1.92, alon: 73.4 },
+    { id: 'GA', name: 'Gaafu Alifu', cap: 'Villingili', lat: 0.756, lon: 73.435, alat: 0.6, alon: 73.32 },
+    { id: 'GDh', name: 'Gaafu Dhaalu', cap: 'Thinadhoo', lat: 0.531, lon: 72.996, alat: 0.35, alon: 73.2 },
+    { id: 'Gn', name: 'Gnaviyani (Fuvahmulah)', cap: 'Fuvahmulah', lat: -0.298, lon: 73.424, alat: -0.298, alon: 73.424 },
+    { id: 'S', name: 'Seenu (Addu)', cap: 'Hithadhoo', lat: -0.613, lon: 73.093, alat: -0.64, alon: 73.16 }
+  ];
+  const atollOptions = (sel, val) => { sel.innerHTML = ATOLLS.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join(''); if (val) sel.value = val; };
+  const atoll = id => ATOLLS.find(a => a.id === id) || ATOLLS[7];
+
+  /* ------------------------------------------------------------------ map */
+  function makeMap(id, { center = [3.2, 73.2], zoom = 7, atolls = false, onAtoll } = {}) {
+    const L = window.L;
+    const map = L.map(id, { zoomControl: true, attributionControl: true, worldCopyJump: true, preferCanvas: true }).setView(center, zoom);
+    const esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' });
+    const light = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO' });
+    const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO' });
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' });
+    const pick = store.get('basemap', 'Satellite');
+    const bases = { 'Satellite': esri, 'Light': light, 'Dark': dark, 'OpenStreetMap': osm };
+    (bases[pick] || esri).addTo(map);
+    map.on('baselayerchange', e => store.set('basemap', e.name));
+    map._ctl = L.control.layers(bases, {}, { position: 'topright', collapsed: true }).addTo(map);
+    L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+    if (atolls) {
+      const grp = L.layerGroup().addTo(map);
+      ATOLLS.forEach(a => {
+        const m = L.circleMarker([a.alat, a.alon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#0a8f8c', fillOpacity: .95 });
+        m.bindTooltip(a.name, { direction: 'top', offset: [0, -6] });
+        m.on('click', () => onAtoll && onAtoll(a));
+        m.addTo(grp); a._m = m;
+      });
+      map._atolls = grp;
+      map._ctl.addOverlay(grp, 'Atolls');
+    }
+    setTimeout(() => map.invalidateSize(), 200);
+    addEventListener('resize', () => map.invalidateSize());
+    return map;
+  }
+  function highlightAtoll(id) {
+    ATOLLS.forEach(a => a._m && a._m.setStyle(a.id === id ? { radius: 10, fillColor: '#f2b376', color: '#fff' } : { radius: 7, fillColor: '#0a8f8c', color: '#fff' }));
+  }
+  const toRad = d => d * Math.PI / 180;
+  function dist(lat1, lon1, lat2, lon2) {
+    const R = 6371.0088, dl = toRad(lat2 - lat1), dn = toRad(lon2 - lon1);
+    const a = Math.sin(dl / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dn / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+
+  /* ---------------------------------------------------------------- modal */
+  const CREDIT = 'Research Development Office, The Maldives National University · <a href="mailto:shuaib.rasheed@mnu.edu.mv">shuaib.rasheed@mnu.edu.mv</a>';
+  function about(btn, html) {
+    const m = h('div', { class: 'modal', hidden: true, role: 'dialog', 'aria-modal': 'true' });
+    m.innerHTML = `<div class="box"><button class="ib x" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>${html}<p class="credit">${CREDIT}</p></div>`;
+    document.body.append(m);
+    const close = () => m.hidden = true;
+    m.addEventListener('click', e => { if (e.target === m || e.target.closest('.x')) close(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    btn && btn.addEventListener('click', () => m.hidden = false);
+    return m;
+  }
+
+  /* --------------------------------------------------------- misc helpers */
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const today = () => new Date().toISOString().slice(0, 10);
+  function libsOK(names) {
+    const miss = names.filter(n => !window[n]);
+    if (miss.length) { status('Could not load ' + miss.join(', ') + ' from the internet. Check your connection and reload.', 'err'); return false; }
+    return true;
+  }
+  // monsoon season label for a month index (0-11): NE monsoon (Iruvai) Dec–Mar, SW (Hulhangu) May–Oct
+  const season = m => (m === 11 || m <= 2) ? 'NE' : (m >= 4 && m <= 9) ? 'SW' : 'TR';
+
+  return { $, $$, h, esc, fmt, sfmt, clamp, sleep, store, initTheme, isDark, tabs, pseg, status, toast, getJSON, download, csv, charts, chart, chartDefaults, savePNG, axis, PAL, RAMPS, ramp, rampRGB, rampCSS, alpha, S, sigStars, ATOLLS, atollOptions, atoll, makeMap, highlightAtoll, dist, toRad, about, CREDIT, MONTHS, isLeap, today, libsOK, season };
+})();
+
+</script>
+<script>
+'use strict';
+const { $, $$, h, fmt, sfmt, S } = U;
+U.initTheme($('#themeBtn')); U.chartDefaults();
+const showTab = U.tabs($('#tabs'));
+const META = { main: null, compare: [] };
+const st = { pal: 'lagoon', cmp: null, cmpKey: '', view: '2d', pins: [], prof: null, area: null, diff: false };
+
+/* ------------------------------------------------------------ palettes */
+const PALS = {
+  lagoon: ['#071a3a', '#0b3d75', '#1366a6', '#1c93c9', '#2fbfd5', '#62dbd2', '#a5eedb', '#e6f7e3', '#f4e7c3'],
+  gebco: ['#0b1d51', '#183f8d', '#2a65b7', '#4b8ed3', '#78b3e4', '#a9d3ef', '#d4ecf7', '#f2fbff'],
+  haxby: ['#25397f', '#2b5fae', '#3f8fcf', '#5cbcd4', '#8ad8a7', '#c3e57b', '#f2dc68', '#f8a54e', '#f06c4c', '#f2b6d1'],
+  turbo: U.RAMPS.turbo, viridis: ['#440154', '#472c7a', '#3b518b', '#2c718e', '#21908d', '#27ad81', '#5cc863', '#aadc32', '#fde725'],
+  magma: ['#000004', '#1c1044', '#4f127b', '#812581', '#b5367a', '#e55964', '#fb8761', '#fec287', '#fcfdbf'],
+  spectral: ['#5e4fa2', '#3288bd', '#66c2a5', '#abdda4', '#e6f598', '#fee08b', '#fdae61', '#f46d43', '#d53e4f'],
+  deep: ['#281a2c', '#3e2e5c', '#3f4b8c', '#3d6ea3', '#4790ad', '#5cb1b6', '#8dcfbd', '#cbe8cb', '#fdfecc'],
+  coral: ['#0b2a4a', '#145a7a', '#1d8a99', '#43b3a6', '#88cfa7', '#d9e59f', '#f7d08a', '#f59d7a', '#f26b6b'],
+  topo: ['#1d2d6b', '#2e5aa7', '#4c8fd0', '#7bc0e6', '#b8e3f0', '#e1f2d1', '#a7d48a', '#d9c37b'],
+  chart: 'stepped', rainbow: 'banded'
+};
+const PAL_NAMES = { lagoon: 'Lagoon', gebco: 'GEBCO blues', haxby: 'Haxby', turbo: 'Turbo', viridis: 'Viridis', magma: 'Magma', spectral: 'Spectral', deep: 'Deep sea', coral: 'Coral reef', topo: 'Topo', chart: 'Nautical chart', rainbow: 'Diver bands' };
+const CHART = [[0, '#3a7bbf'], [-2, '#6aa6d8'], [-5, '#9cc7e8'], [-10, '#c6def2'], [-20, '#e3eef8'], [-1e9, '#f7fbfe']]; // shallow = darker blue, like paper charts
+const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+function rampAt(stops, t) { t = U.clamp(t, 0, 1) * (stops.length - 1); const i = Math.min(Math.floor(t), stops.length - 2), f = t - i, a = hex(stops[i]), b = hex(stops[i + 1]); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+$('#pal').innerHTML = Object.keys(PALS).map(k => `<button data-p="${k}" aria-pressed="${k === st.pal}"><i style="background:${PALS[k] === 'stepped' ? `linear-gradient(90deg,${CHART.map(c => c[1]).reverse().join(',')})` : PALS[k] === 'banded' ? 'repeating-linear-gradient(90deg,#e6194b 0 8%,#f58231 8% 16%,#ffe119 16% 24%,#3cb44b 24% 32%,#42d4f4 32% 40%,#4363d8 40% 48%,#911eb4 48% 56%)' : `linear-gradient(90deg,${PALS[k].join(',')})`}"></i>${PAL_NAMES[k]}</button>`).join('');
+$$('#pal button').forEach(b => b.onclick = () => { st.pal = b.dataset.p; $$('#pal button').forEach(x => x.setAttribute('aria-pressed', x === b)); restyle(); });
+let LUT = null;
+function opts() {
+  return { min: +$('#rMin').value, max: +$('#rMax').value, classes: +$('#classes').value, stretch: $('#stretch').value, rev: $('#rev').value === '1', hs: +$('#hs').value, az: +$('#az').value, hsx: +$('#hsx').value, ct: $('#ct').value, ctl: $('#ctl').value === '1', hl0: $('#hl0').value === '' ? null : -Math.abs(+$('#hl0').value), hl1: $('#hl1').value === '' ? null : -Math.abs(+$('#hl1').value) };
+}
+// colour for a height value v (negative = below sea level). Returns [r,g,b]
+function colourFn(o) {
+  const span = o.max - o.min || 1;
+  let eq = null;
+  if (o.stretch === 'eq' && META.main && META.main.hist) { const H = META.main.hist, E = META.main.hist_edges, tot = H.reduce((a, b) => a + b, 0); let c = 0; eq = E.map((e, i) => { const r = c / tot; c += H[i] || 0; return [e, r]; }); }
+  const lut = new Array(1024);
+  for (let k = 0; k < 1024; k++) {
+    const v = o.min + span * k / 1023; let t = (v - o.min) / span; // 0 deep .. 1 shallow
+    if (o.stretch === 'sqrt') t = 1 - Math.sqrt(1 - t); else if (o.stretch === 'log') t = 1 - Math.log1p(9 * (1 - t)) / Math.log(10);
+    else if (eq) { let i = eq.findIndex(x => x[0] > v); if (i <= 0) i = i === 0 ? 1 : eq.length - 1; const [e0, r0] = eq[i - 1], [e1, r1] = eq[i]; t = r0 + (r1 - r0) * U.clamp((v - e0) / (e1 - e0 || 1), 0, 1); }
+    if (o.classes) t = Math.min(o.classes - 1, Math.floor(t * o.classes)) / Math.max(1, o.classes - 1);
+    if (o.rev) t = 1 - t;
+    let c;
+    if (st.pal === 'chart') c = [0, 0, 0];
+    else if (st.pal === 'rainbow') { const B = ['#e6194b', '#f58231', '#ffe119', '#bfef45', '#3cb44b', '#42d4f4', '#4363d8', '#911eb4', '#f032e6']; c = hex(B[Math.floor(Math.abs(Math.min(0, v)) / 5) % B.length]); }
+    else c = rampAt(PALS[st.pal], t);
+    lut[k] = c;
+  }
+  return v => { if (st.pal === 'chart') { for (const s of CHART) if (v >= s[0]) return hex(s[1]); return hex(CHART[CHART.length - 1][1]); } return lut[Math.round(U.clamp((v - o.min) / span, 0, 1) * 1023)]; };
+}
+
+/* -------------------------------------------------------------- DEM sources */
+const TS = 256;
+const decodeTerr = d => { const n = TS * TS, out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = d[i * 4 + 3] ? d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768 : NaN; return out; };
+const cv0 = document.createElement('canvas'); cv0.width = cv0.height = TS; const cx0 = cv0.getContext('2d', { willReadFrequently: true });
+class TileDEM {
+  constructor(base, m) { this.base = base; this.m = m; this.cache = new Map(); this.minz = m.minzoom; this.maxz = m.maxzoom; this.label = m.label; }
+  async raw(z, x, y) {
+    const k = `${z}/${x}/${y}`; if (this.cache.has(k)) return this.cache.get(k);
+    const p = (async () => {
+      const b = this.m.bounds, n = 2 ** z, lon0 = x / n * 360 - 180, lon1 = (x + 1) / n * 360 - 180;
+      const lat = t => Math.atan(Math.sinh(Math.PI * (1 - 2 * t / n))) * 180 / Math.PI;
+      if (lon1 < b[0] || lon0 > b[2] || lat(y) < b[1] || lat(y + 1) > b[3]) return null;
+      try { const r = await fetch(`${this.base}/${k}.png`); if (!r.ok) return null; const bm = await createImageBitmap(await r.blob()); cx0.clearRect(0, 0, TS, TS); cx0.drawImage(bm, 0, 0); return decodeTerr(cx0.getImageData(0, 0, TS, TS).data); } catch (e) { return null; }
+    })();
+    this.cache.set(k, p); if (this.cache.size > 900) this.cache.delete(this.cache.keys().next().value); return p;
+  }
+  async tile(z, x, y) {
+    if (z < this.minz) return null;
+    if (z <= this.maxz) return this.raw(z, x, y);
+    const d = z - this.maxz, f = 2 ** d, px = Math.floor(x / f), py = Math.floor(y / f), src = await this.raw(this.maxz, px, py); if (!src) return null;
+    const ox = (x - px * f) * TS / f, oy = (y - py * f) * TS / f, out = new Float32Array(TS * TS), s = 1 / f;
+    for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) { // bilinear upsampling
+      const fx = ox + (i + .5) * s - .5, fy = oy + (j + .5) * s - .5, x0 = U.clamp(Math.floor(fx), 0, TS - 1), y0 = U.clamp(Math.floor(fy), 0, TS - 1), x1 = Math.min(x0 + 1, TS - 1), y1 = Math.min(y0 + 1, TS - 1), tx = fx - x0, ty = fy - y0;
+      const a = src[y0 * TS + x0], b = src[y0 * TS + x1], c = src[y1 * TS + x0], e = src[y1 * TS + x1];
+      out[j * TS + i] = [a, b, c, e].some(isNaN) ? src[Math.round(fy) * TS + Math.round(fx)] ?? NaN : (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty;
+    }
+    return out;
+  }
+}
+class GridDEM { // a lat/lon grid (from ERDDAP), sampled bilinearly into map tiles
+  constructor(lats, lons, vals, label) { this.lats = lats; this.lons = lons; this.v = vals; this.label = label; this.minz = 0; this.maxz = 22; this.dlat = lats[1] - lats[0]; this.dlon = lons[1] - lons[0]; }
+  at(lat, lon) {
+    const fi = (lat - this.lats[0]) / this.dlat, fj = (lon - this.lons[0]) / this.dlon, nl = this.lats.length, nn = this.lons.length;
+    if (fi < -.5 || fj < -.5 || fi > nl - .5 || fj > nn - .5) return NaN;
+    const i0 = U.clamp(Math.floor(fi), 0, nl - 1), j0 = U.clamp(Math.floor(fj), 0, nn - 1), i1 = Math.min(i0 + 1, nl - 1), j1 = Math.min(j0 + 1, nn - 1), ti = U.clamp(fi - i0, 0, 1), tj = U.clamp(fj - j0, 0, 1);
+    const g = (i, j) => this.v[i * nn + j];
+    return (g(i0, j0) * (1 - tj) + g(i0, j1) * tj) * (1 - ti) + (g(i1, j0) * (1 - tj) + g(i1, j1) * tj) * ti;
+  }
+  async tile(z, x, y) { const n = 2 ** z, out = new Float32Array(TS * TS); for (let j = 0; j < TS; j++) { const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (j + .5) / TS) / n))) * 180 / Math.PI; for (let i = 0; i < TS; i++) out[j * TS + i] = this.at(lat, (x + (i + .5) / TS) / n * 360 - 180); } return out; }
+}
+class DiffDEM { constructor(a, b) { this.a = a; this.b = b; this.minz = a.minz; this.maxz = 22; this.label = 'Difference'; } async tile(z, x, y) { const [p, q] = await Promise.all([this.a.tile(z, x, y), this.b.tile(z, x, y)]); if (!p || !q) return null; const o = new Float32Array(TS * TS); for (let i = 0; i < o.length; i++) o[i] = p[i] - q[i]; return o; } }
+async function sampleDEM(dem, lat, lon, z) {
+  if (!dem) return NaN; if (dem instanceof GridDEM) return dem.at(lat, lon);
+  z = Math.min(z ?? dem.maxz, dem.maxz); const n = 2 ** z, fx = (lon + 180) / 360 * n, fy = (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n;
+  const t = await dem.tile(z, Math.floor(fx), Math.floor(fy)); if (!t) return NaN;
+  return t[Math.floor((fy % 1) * TS) * TS + Math.floor((fx % 1) * TS)];
+}
+
+/* ---------------------------------------------------------- tile rendering */
+function contourLevels(o, vmin, vmax) {
+  if (!o.ct) return [];
+  if (o.ct === 'chart') return [0, -2, -5, -10, -20, -30, -50, -100, -200, -500, -1000];
+  const s = +o.ct, out = []; for (let v = Math.ceil(vmin / s) * s; v <= vmax; v += s) out.push(v); return out.slice(0, 200);
+}
+function renderTile(arr, z, coords, o, col, diff) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = TS; const g = cv.getContext('2d'); if (!arr) return cv;
+  const im = g.createImageData(TS, TS), d = im.data;
+  const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (coords.y + .5) / 2 ** z))) * 180 / Math.PI, mpp = 156543.034 * Math.cos(lat * Math.PI / 180) / 2 ** z;
+  const azr = (360 - o.az + 90) * Math.PI / 180, alt = 45 * Math.PI / 180, ex = o.hsx;
+  let vmin = Infinity, vmax = -Infinity;
+  for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
+    const p = j * TS + i, v = arr[p]; if (isNaN(v)) continue; if (v < vmin) vmin = v; if (v > vmax) vmax = v;
+    let c;
+    if (diff) { const t = .5 + U.clamp(v / diff, -1, 1) / 2; c = U.rampRGB('rdbu', 1 - t); }
+    else c = col(v);
+    let k = 1;
+    if (o.hs && !diff) {
+      const L_ = arr[p - (i > 0 ? 1 : 0)], R_ = arr[p + (i < TS - 1 ? 1 : 0)], T_ = arr[p - (j > 0 ? TS : 0)], B_ = arr[p + (j < TS - 1 ? TS : 0)];
+      const dzdx = (isNaN(R_) || isNaN(L_) ? 0 : (R_ - L_)) / (2 * mpp) * ex, dzdy = (isNaN(B_) || isNaN(T_) ? 0 : (T_ - B_)) / (2 * mpp) * ex;
+      const slope = Math.atan(Math.hypot(dzdx, dzdy)), aspect = Math.atan2(dzdy, -dzdx);
+      const sh = Math.max(0, Math.cos(alt) * Math.cos(slope) + Math.sin(alt) * Math.sin(slope) * Math.cos(azr - aspect));
+      k = o.hs === 1 ? .6 + .55 * sh : .3 + .95 * sh;
+    }
+    let a = 255;
+    if (o.hl0 != null && o.hl1 != null && !diff) { const lo = Math.min(o.hl0, o.hl1), hi = Math.max(o.hl0, o.hl1); if (v < lo || v > hi) { const gry = (c[0] + c[1] + c[2]) / 3; c = [gry * .45 + 40, gry * .45 + 40, gry * .45 + 45]; } }
+    d[p * 4] = Math.min(255, c[0] * k); d[p * 4 + 1] = Math.min(255, c[1] * k); d[p * 4 + 2] = Math.min(255, c[2] * k); d[p * 4 + 3] = a;
+  }
+  g.putImageData(im, 0, 0);
+  if (!diff && o.ct && vmin < vmax) {
+    const lv = contourLevels(o, vmin, vmax); g.lineWidth = 1; g.font = '700 9px DM Sans,sans-serif';
+    lv.forEach(L0 => {
+      g.strokeStyle = L0 === 0 ? 'rgba(255,240,200,.95)' : L0 % 10 === 0 ? 'rgba(10,25,40,.75)' : 'rgba(10,25,40,.5)'; g.lineWidth = L0 === 0 ? 1.6 : L0 % 10 === 0 ? 1.2 : .8;
+      g.beginPath(); let lab = null;
+      for (let j = 0; j < TS - 1; j++) for (let i = 0; i < TS - 1; i++) {
+        const a = arr[j * TS + i], b = arr[j * TS + i + 1], c = arr[(j + 1) * TS + i + 1], e = arr[(j + 1) * TS + i]; if (isNaN(a) || isNaN(b) || isNaN(c) || isNaN(e)) continue;
+        const pts = []; const ed = (p, q, x0, y0, x1, y1) => { if ((p > L0) !== (q > L0)) { const t = (L0 - p) / (q - p); pts.push([x0 + (x1 - x0) * t + .5, y0 + (y1 - y0) * t + .5]); } };
+        ed(a, b, i, j, i + 1, j); ed(b, c, i + 1, j, i + 1, j + 1); ed(e, c, i, j + 1, i + 1, j + 1); ed(a, e, i, j, i, j + 1);
+        for (let q = 0; q + 1 < pts.length; q += 2) { g.moveTo(pts[q][0], pts[q][1]); g.lineTo(pts[q + 1][0], pts[q + 1][1]); if (!lab && i > 30 && i < 226 && j > 30 && j < 226 && (i + j) % 7 === 0) lab = pts[q]; }
+      }
+      g.stroke();
+      if (o.ctl && lab && z >= 12) { const t = `${Math.abs(L0)}`; g.fillStyle = 'rgba(255,255,255,.85)'; const w = g.measureText(t).width; g.fillRect(lab[0] - w / 2 - 2, lab[1] - 6, w + 4, 11); g.fillStyle = '#0b2433'; g.fillText(t, lab[0] - w / 2, lab[1] + 3); }
+    });
+  }
+  return cv;
+}
+const DemLayer = L.GridLayer.extend({
+  initialize(dem, o) { this.dem = dem; L.setOptions(this, Object.assign({ tileSize: TS, opacity: .9, updateWhenZooming: false, keepBuffer: 2, maxNativeZoom: 22, maxZoom: 22 }, o)); },
+  createTile(coords, done) {
+    const tile = document.createElement('canvas'); tile.width = tile.height = TS;
+    this.dem.tile(coords.z, coords.x, coords.y).then(arr => { if (arr) { const o = opts(); tile.getContext('2d').drawImage(renderTile(arr, coords.z, coords, o, this.options.diff ? null : colourFn(o), this.options.diff), 0, 0); } done(null, tile); }).catch(e => done(e, tile));
+    return tile;
+  }
+});
+
+/* ----------------------------------------------------------------- maps */
+function baseLayers() {
+  return { 'Satellite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 19, attribution: 'Imagery © Esri, Maxar' }),
+    'Ocean': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 13, attribution: '© Esri, GEBCO, NOAA' }),
+    'Dark': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 22, maxNativeZoom: 19, subdomains: 'abcd', attribution: '© OSM © CARTO' }),
+    'Light': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 22, maxNativeZoom: 19, subdomains: 'abcd', attribution: '© OSM © CARTO' }) };
+}
+function mkMap(id) { const m = L.map(id, { zoomControl: true, maxZoom: 21, preferCanvas: true }); const b = baseLayers(); b.Satellite.addTo(m); m._ctl = L.control.layers(b, {}, { position: 'topright' }).addTo(m); L.control.scale({ imperial: false, position: 'bottomright' }).addTo(m); return m; }
+const mapA = mkMap('mapA'), mapB = mkMap('mapB');
+let layA = null, layB = null, layDiff = null, syncing = false;
+function sync(a, b) { a.on('move zoom', () => { if (syncing || st.view !== 'split') return; syncing = true; b.setView(a.getCenter(), a.getZoom(), { animate: false }); syncing = false; }); }
+sync(mapA, mapB); sync(mapB, mapA);
+const drawLayer = L.featureGroup().addTo(mapA);
+
+function restyle() {
+  const o = opts(); $('#hsxOut').textContent = o.hsx; $('#azOut').textContent = o.az + '°'; $('#opOut').textContent = Math.round(100 * +$('#op').value) + ' %';
+  $('#hlOut').textContent = o.hl0 != null && o.hl1 != null ? `${Math.abs(o.hl0)}–${Math.abs(o.hl1)} m` : 'off';
+  [layA, layB, layDiff].forEach(l => l && l.redraw && l.redraw()); legend();
+  if (st.view === '3d' && window.D3) D3.recolour();
+}
+['rMin', 'rMax', 'classes', 'stretch', 'rev', 'hs', 'az', 'hsx', 'ct', 'ctl', 'hl0', 'hl1'].forEach(id => $('#' + id).addEventListener('change', restyle));
+['az', 'hsx'].forEach(id => $('#' + id).addEventListener('input', e => { $('#' + id + 'Out').textContent = e.target.value + (id === 'az' ? '°' : ''); }));
+$('#op').addEventListener('input', e => { [layA, layB, layDiff].forEach(l => l && l.setOpacity(+e.target.value)); $('#opOut').textContent = Math.round(100 * e.target.value) + ' %'; });
+$$('#rangePresets input').forEach(r => r.addEventListener('change', () => { if (r.value === 'auto') { $('#rMin').value = META.main.min; $('#rMax').value = Math.min(0, META.main.max); } else { const [a, b] = r.value.split(','); $('#rMax').value = a; $('#rMin').value = b; } restyle(); }));
+function legend() {
+  const o = opts(), lg = $('#legend'), col = colourFn(o), n = 60;
+  if (st.diff) { lg.innerHTML = `<h3>Difference <span>main − ${U.esc(st.cmp?.label || '')}</span></h3><div class="rampbar" style="background:linear-gradient(90deg,${U.RAMPS.rdbu.slice().reverse().join(',')})"></div><div class="lticks"><span>−${st.diffR} m (main deeper)</span><span>0</span><span>+${st.diffR} m (main shallower)</span></div>`; return; }
+  const stops = Array.from({ length: n }, (_, k) => { const v = o.min + (o.max - o.min) * k / (n - 1); return `rgb(${col(v).map(Math.round).join(',')})`; });
+  const ticks = [o.min, (o.min + o.max) / 2, o.max].map(v => fmt(Math.abs(v), Math.abs(v) < 10 ? 1 : 0) + ' m');
+  lg.innerHTML = `<h3>Depth <span>${U.esc(META.main?.label || '')}</span></h3><div class="rampbar" style="background:linear-gradient(90deg,${stops.join(',')})"></div><div class="lticks"><span>${ticks[0]}</span><span>${ticks[1]}</span><span>${ticks[2]}</span></div><p>${PAL_NAMES[st.pal]}${o.ct ? ' · contours ' + (o.ct === 'chart' ? '0, 2, 5, 10, 20 m' : 'every ' + o.ct + ' m') : ''}${META.main?.datum ? ' · datum ' + U.esc(META.main.datum) : ''}</p>`;
+}
+
+/* ------------------------------------------------------------ view modes */
+U.pseg($('#viewSeg'), v => setView(v));
+let swipeX = .5;
+function setView(v) {
+  if (v === '3d' && st.view !== '3d') st.b3 = mapA.getBounds();
+  st.view = v; const views = $('#views'), pB = $('#paneB'); $('#view3d').style.display = v === '3d' ? 'block' : 'none'; views.style.display = v === '3d' ? 'none' : 'grid';
+  views.classList.toggle('split', v === 'split'); pB.style.display = v === 'split' ? 'block' : 'none'; $('#labA').hidden = v !== 'split';
+  $('.swipebar')?.remove(); if (layA) layA.getContainer() && (layA.getContainer().style.clipPath = '');
+  if ((v === 'split' || v === 'swipe') && !st.cmp) { U.toast('Load a comparison dataset first (Compare tab)'); showTab('compare'); }
+  setTimeout(() => { mapA.invalidateSize(); mapB.invalidateSize(); if (v === 'split') mapB.setView(mapA.getCenter(), mapA.getZoom(), { animate: false }); }, 60);
+  if (v === 'swipe' && st.cmp) setupSwipe();
+  if (v === '3d') open3D();
+}
+function setupSwipe() {
+  // comparison drawn under, main layer clipped to the left of the bar
+  if (!layB2) { layB2 = new DemLayer(st.cmp, { opacity: +$('#op').value, pane: 'cmpPane' }); layB2.addTo(mapA); }
+  const bar = h('div', { class: 'swipebar' }); $('#paneA').append(bar);
+  const place = () => { const w = $('#paneA').clientWidth; bar.style.left = (swipeX * w - 2) + 'px'; const nw = mapA.containerPointToLayerPoint([swipeX * w, 0]).x; const pane = mapA.getPane('mainPane'); const tl = mapA.containerPointToLayerPoint([0, 0]); pane.style.clipPath = `polygon(${tl.x - 2000}px ${tl.y - 2000}px, ${nw}px ${tl.y - 2000}px, ${nw}px ${tl.y + 9000}px, ${tl.x - 2000}px ${tl.y + 9000}px)`; };
+  let drag = false; bar.addEventListener('pointerdown', e => { drag = true; bar.setPointerCapture(e.pointerId); }); bar.addEventListener('pointerup', () => drag = false);
+  bar.addEventListener('pointermove', e => { if (!drag) return; const r = $('#paneA').getBoundingClientRect(); swipeX = U.clamp((e.clientX - r.left) / r.width, .02, .98); place(); });
+  mapA.on('move zoom', place); place(); st.placeSwipe = place;
+  $('#labA').hidden = false; $('#labA').textContent = `◀ ${META.main.label}   |   ${st.cmp.label} ▶`;
+}
+let layB2 = null;
+mapA.createPane('cmpPane').style.zIndex = 390; mapA.createPane('mainPane').style.zIndex = 400;
+const _setView = setView;
+setView = function (v) { if (v !== 'swipe') { mapA.getPane('mainPane').style.clipPath = ''; if (layB2) { mapA.removeLayer(layB2); layB2 = null; } if (st.placeSwipe) { mapA.off('move zoom', st.placeSwipe); st.placeSwipe = null; } } _setView(v); };
+
+/* ------------------------------------------------------------- readout */
+const ro = $('#readout');
+async function readAt(map, e) {
+  if (!META.main) return; const ll = e.latlng, z = map.getZoom();
+  const [a, b] = await Promise.all([sampleDEM(st.main, ll.lat, ll.lng, Math.round(z)), st.cmp ? sampleDEM(st.cmp, ll.lat, ll.lng, Math.round(z)) : NaN]);
+  if (isNaN(a) && isNaN(b)) { ro.style.display = 'none'; return; }
+  const r = $('#mapwrap').getBoundingClientRect(), c = map.getContainer().getBoundingClientRect();
+  ro.style.display = 'block'; ro.style.left = (e.containerPoint.x + c.left - r.left + 16) + 'px'; ro.style.top = (e.containerPoint.y + c.top - r.top + 12) + 'px';
+  ro.innerHTML = `${isNaN(a) ? '<span style="color:#9cc2ca">no data (land / deep / masked)</span>' : `<b>${fmt(Math.abs(a), Math.abs(a) < 10 ? 2 : 1)} m</b> ${a > 0 ? 'above' : 'deep'}`}${st.cmp ? `<br><span class="c2">${U.esc(st.cmp.label)}: ${isNaN(b) ? '–' : fmt(Math.abs(b), 1) + ' m' + (b > 0 ? ' above' : '')}</span>` : ''}<br><span style="color:#88aab5">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</span>`;
+  st.lastRead = { ll, a, b };
+}
+[mapA, mapB].forEach(m => { m.on('mousemove', e => { if (!drawing) readAt(m, e); }); m.on('mouseout', () => ro.style.display = 'none'); });
+mapA.on('click', async e => {
+  if (drawing) return; const a = await sampleDEM(st.main, e.latlng.lat, e.latlng.lng), b = st.cmp ? await sampleDEM(st.cmp, e.latlng.lat, e.latlng.lng) : NaN;
+  st.pins.push({ lat: e.latlng.lat, lon: e.latlng.lng, a, b }); L.circleMarker(e.latlng, { radius: 5, color: '#fff', weight: 2, fillColor: '#f2b376', fillOpacity: 1 }).bindTooltip(`${st.pins.length}: ${isNaN(a) ? '–' : fmt(-a, 2) + ' m'}`, { permanent: true, direction: 'right', className: 'atoll-label' }).addTo(drawLayer); drawPins();
+});
+function drawPins() { $('#tPins').innerHTML = st.pins.length ? `<tr><th>#</th><th>Lat</th><th>Lon</th><th class="n">Depth</th><th class="n">${U.esc(st.cmp?.label || 'Comparison')}</th></tr>` + st.pins.map((p, i) => `<tr><td>${i + 1}</td><td>${p.lat.toFixed(5)}</td><td>${p.lon.toFixed(5)}</td><td class="n">${isNaN(p.a) ? '–' : fmt(-p.a, 2) + ' m'}</td><td class="n">${isNaN(p.b) ? '–' : fmt(-p.b, 1) + ' m'}</td></tr>`).join('') : '<tr><td style="color:#9cc2ca">No points pinned yet.</td></tr>'; }
+$('#clearPins').onclick = () => { st.pins = []; drawLayer.clearLayers(); drawPins(); };
+$('#dlPins').onclick = () => U.csv('funmin_points.csv', [['lat', 'lon', 'depth_m', 'comparison_depth_m'], ...st.pins.map(p => [p.lat, p.lon, -p.a, -p.b])]);
+
+/* --------------------------------------------------------- drawing tools */
+let drawing = null;
+function draw(kind, done) {
+  drawing = { kind, pts: [], line: L.polyline([], { color: '#ffd29a', weight: 3, dashArray: kind === 'area' ? '6 4' : null }).addTo(mapA) };
+  $('#mapwrap').classList.add('drawing'); mapA.doubleClickZoom.disable(); U.toast(kind === 'area' ? 'Click the corners; double-click to finish' : 'Click along the line; double-click to finish');
+  drawing.done = done;
+}
+mapA.on('click', e => { if (!drawing) return; drawing.pts.push(e.latlng); drawing.line.setLatLngs(drawing.kind === 'area' ? [...drawing.pts, drawing.pts[0]] : drawing.pts); });
+mapA.on('dblclick', () => { if (!drawing) return; const d = drawing; drawing = null; mapA.doubleClickZoom.enable(); $('#mapwrap').classList.remove('drawing'); d.line.remove(); const pts = d.pts.filter((p, i, a) => i === 0 || mapA.latLngToContainerPoint(p).distanceTo(mapA.latLngToContainerPoint(a[i - 1])) > 3); if (pts.length >= (d.kind === 'area' ? 3 : 2)) d.done(pts); });
+
+/* --------------------------------------------------------------- profile */
+$('#profBtn').onclick = () => draw('line', profile);
+$('#profClear').onclick = () => { st.prof?.layer.remove(); st.prof = null; U.chart('cProf', { type: 'line', data: { datasets: [] } }); $('#profFacts').innerHTML = ''; };
+async function profile(pts) {
+  st.prof?.layer.remove();
+  const layer = L.featureGroup([L.polyline(pts, { color: '#ff7a2f', weight: 3 })]).addTo(mapA); pts.forEach((p, i) => L.circleMarker(p, { radius: 4, color: '#fff', fillColor: '#ff7a2f', fillOpacity: 1, weight: 2 }).bindTooltip(String.fromCharCode(65 + i), { permanent: true, direction: 'top', className: 'atoll-label' }).addTo(layer));
+  const seg = [], N = 500; let tot = 0; for (let i = 1; i < pts.length; i++) { const d = U.dist(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng) * 1000; seg.push(d); tot += d; }
+  const samples = []; for (let k = 0; k < N; k++) { let s = tot * k / (N - 1), i = 0; while (i < seg.length - 1 && s > seg[i]) { s -= seg[i]; i++; } const t = seg[i] ? s / seg[i] : 0; samples.push({ d: tot * k / (N - 1), lat: pts[i].lat + (pts[i + 1].lat - pts[i].lat) * t, lon: pts[i].lng + (pts[i + 1].lng - pts[i].lng) * t }); }
+  U.status('Sampling the profile…', 'busy');
+  for (const s of samples) { s.a = await sampleDEM(st.main, s.lat, s.lon); s.b = st.cmp ? await sampleDEM(st.cmp, s.lat, s.lon) : NaN; }
+  st.prof = { layer, samples, pts };
+  const ds = [{ label: META.main.label, data: samples.map(s => ({ x: s.d, y: isNaN(s.a) ? null : s.a })), borderColor: '#7ce8d7', backgroundColor: 'rgba(124,232,215,.18)', fill: { target: { value: 0 }, below: 'rgba(28,147,201,.25)' }, borderWidth: 2.2, spanGaps: false }, { label: 'Sea level', data: [{ x: 0, y: 0 }, { x: tot, y: 0 }], borderColor: 'rgba(255,255,255,.4)', borderDash: [4, 4], borderWidth: 1 }];
+  if (st.cmp) ds.push({ label: st.cmp.label, data: samples.map(s => ({ x: s.d, y: isNaN(s.b) ? null : s.b })), borderColor: '#f6b180', borderWidth: 2, borderDash: [6, 3] });
+  U.chart('cProf', { type: 'line', data: { datasets: ds }, options: { parsing: true, scales: { x: U.axis('distance (m)', { type: 'linear', max: tot }), y: U.axis('height (m, negative = depth)') } } });
+  const v = samples.map(s => s.a).filter(isFinite);
+  let slope = 0; for (let k = 1; k < samples.length; k++) if (isFinite(samples[k].a) && isFinite(samples[k - 1].a)) slope = Math.max(slope, Math.abs(samples[k].a - samples[k - 1].a) / (tot / (N - 1)));
+  $('#profFacts').innerHTML = [['Length', `${fmt(tot, 0)}<small>m</small>`], ['Deepest', `${fmt(-S.min(v), 1)}<small>m</small>`], ['Shallowest', `${fmt(-S.max(v), 1)}<small>m</small>`], ['Mean depth', `${fmt(-S.mean(v), 1)}<small>m</small>`], ['Steepest', `${fmt(Math.atan(slope) * 180 / Math.PI, 0)}<small>°</small>`], ['With data', `${fmt(100 * v.length / N, 0)}<small>%</small>`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  U.status('Profile ready.'); showTab('profile');
+}
+$('#profCsv').onclick = () => st.prof ? U.csv('funmin_profile.csv', [['distance_m', 'lat', 'lon', 'depth_m', 'comparison_depth_m'], ...st.prof.samples.map(s => [s.d, s.lat, s.lon, -s.a, -s.b])]) : U.toast('Draw a profile first', true);
+
+/* ---------------------------------------------------------- area & volume */
+$('#areaBtn').onclick = () => draw('area', area);
+$('#areaClear').onclick = () => { st.area?.layer.remove(); st.area = null; $('#arHero').hidden = true; $('#arFacts').innerHTML = ''; };
+['wl', 'tgt'].forEach(id => $('#' + id).addEventListener('change', () => st.area && area(st.area.pts)));
+function pipLL(lat, lon, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const yi = P[i].lat, xi = P[i].lng, yj = P[j].lat, xj = P[j].lng; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; }
+async function area(pts) {
+  st.area?.layer.remove(); const layer = L.polygon(pts, { color: '#ff7a2f', weight: 2.5, fillOpacity: .08 }).addTo(mapA);
+  const b = L.latLngBounds(pts); let z = META.main.maxzoom - +$('#areaZ').value;
+  const tiles = () => { const n = 2 ** z, t = []; const tx = lon => Math.floor((lon + 180) / 360 * n), ty = lat => Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n); for (let x = tx(b.getWest()); x <= tx(b.getEast()); x++) for (let y = ty(b.getNorth()); y <= ty(b.getSouth()); y++) t.push([x, y]); return t; };
+  while (tiles().length > 400 && z > META.main.minzoom) z--;
+  U.status(`Measuring the area (${tiles().length} tiles)…`, 'busy');
+  const wl = +$('#wl').value, tgt = -Math.abs(+$('#tgt').value), n = 2 ** z;
+  const bands = [[0, -2], [-2, -5], [-5, -10], [-10, -20], [-20, -30], [-30, -50], [-50, -1e9]], ba = bands.map(() => 0);
+  let A = 0, Aw = 0, V = 0, Vd = 0, Aland = 0, Anod = 0; const depths = [];
+  for (const [x, y] of tiles()) {
+    const arr = await st.main.tile(z, x, y);
+    for (let j = 0; j < TS; j++) {
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + (j + .5) / TS) / n))) * 180 / Math.PI, mpp = 156543.034 * Math.cos(lat * Math.PI / 180) / n, ca = mpp * mpp;
+      for (let i = 0; i < TS; i++) {
+        const lon = (x + (i + .5) / TS) / n * 360 - 180; if (!pipLL(lat, lon, pts)) continue;
+        A += ca; const v = arr ? arr[j * TS + i] : NaN; if (isNaN(v)) { Anod += ca; continue; }
+        if (v >= wl) { Aland += ca; continue; }
+        Aw += ca; V += (wl - v) * ca; depths.push(v);
+        const k = bands.findIndex(([hi, lo]) => v <= hi && v > lo); if (k >= 0) ba[k] += ca;
+        if (v > tgt) Vd += (v - tgt) * ca;
+      }
+    }
+  }
+  st.area = { layer, pts, A, Aw, V, Vd };
+  $('#arHero').hidden = false;
+  $('#arBig').innerHTML = `${fmt(Aw / 1e4, 1)}<small>ha of water</small>`;
+  $('#arCap').textContent = `Inside the polygon (${fmt(A / 1e4, 1)} ha). Water volume ${fmt(V / 1e6, 2)} million m³ at a water level of ${wl} m; mean depth ${fmt(V / Aw, 1)} m.`;
+  $('#arSide').innerHTML = `<b>${fmt(Vd / 1e3, 0)}k m³</b>to dredge to ${Math.abs(tgt)} m`;
+  $('#arFacts').innerHTML = [['Water area', `${fmt(Aw / 1e4, 1)}<small>ha</small>`], ['Volume', `${fmt(V / 1e6, 2)}<small>million m³</small>`], ['Mean depth', `${fmt(V / Aw, 2)}<small>m</small>`], ['Max depth', `${fmt(wl - S.min(depths), 1)}<small>m</small>`], ['Dry / land', `${fmt(Aland / 1e4, 1)}<small>ha</small>`], ['No data', `${fmt(Anod / 1e4, 1)}<small>ha</small>`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const col = colourFn(opts());
+  U.chart('cArea', { type: 'bar', data: { labels: bands.map(([hi, lo]) => lo < -999 ? `> ${-hi} m` : `${-hi}–${-lo} m`), datasets: [{ label: 'Area (ha)', data: ba.map(a => a / 1e4), backgroundColor: bands.map(([hi, lo]) => `rgb(${col(Math.max(lo, -60) / 2 + hi / 2).map(Math.round).join(',')})`), borderRadius: 4 }] }, options: { plugins: { legend: { display: false } }, scales: { x: U.axis('depth band'), y: U.axis('hectares') } } });
+  depths.sort((p, q) => q - p); const ca = Aw / Math.max(1, depths.length), lv = [0, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 40, 60];
+  U.chart('cHyp', { type: 'line', data: { labels: lv.map(x => x + ' m'), datasets: [{ label: 'Area shallower than (ha)', data: lv.map(x => depths.filter(v => v >= wl - x).length * ca / 1e4), borderColor: '#7ce8d7', backgroundColor: 'rgba(124,232,215,.18)', fill: 'origin', borderWidth: 2.4, pointRadius: 3 }] }, options: { plugins: { legend: { display: false } }, scales: { x: U.axis('depth'), y: U.axis('hectares', { min: 0 }) } } });
+  U.status(`Area measured at zoom ${z} (${fmt(156543.034 * Math.cos(b.getCenter().lat * Math.PI / 180) / n, 1)} m pixels).`); showTab('area');
+}
+
+/* --------------------------------------------------------------- compare */
+const ERD = 'https://coastwatch.pfeg.noaa.gov/erddap';
+const GLOBAL = [{ key: 'ETOPO_2022_v1_15s', label: 'ETOPO 2022 (15″)' }, { key: 'GEBCO_2020', label: 'GEBCO 2020 (15″)' }, { key: 'srtm15plus', label: 'SRTM15+ (15″)' }];
+function fillCmp() {
+  const local = META.compare.map((c, i) => `<option value="local:${i}">${U.esc(c.label)} (your file)</option>`).join('');
+  const opts_ = '<option value="">None</option>' + local + GLOBAL.map(g => `<option value="erd:${g.key}">${g.label}</option>`).join('');
+  $('#cmpSel').innerHTML = opts_; $('#cmpSel2').innerHTML = opts_.replace('<option value="">None</option>', ''); $('#cmpSel2').value = local ? 'local:0' : 'erd:ETOPO_2022_v1_15s';
+}
+$('#cmpSel').addEventListener('change', e => { if (!e.target.value) { setCmp(null); return; } $('#cmpSel2').value = e.target.value; loadCmp(); });
+$('#cmpLoad').onclick = loadCmp;
+async function erddapGrid(id, b) {
+  const info = await U.getJSON(`${ERD}/info/${id}/index.json`);
+  const rows = info.table.rows, cn = info.table.columnNames, iT = cn.indexOf('Row Type'), iN = cn.indexOf('Variable Name'), iV = cn.indexOf('Value');
+  const v = rows.find(r => r[iT] === 'variable' && /latitude/.test(r[iV]) && /longitude/.test(r[iV]))?.[iN] || 'z';
+  const latRow = rows.find(r => r[iT] === 'dimension' && r[iN] === 'latitude'); const desc = latRow && /spacing=(-?[\d.eE]+)/.exec(latRow[iV] || '');
+  const pad = .01, la0 = b[1] - pad, la1 = b[3] + pad, lo0 = b[0] - pad, lo1 = b[2] + pad;
+  const npts = ((la1 - la0) * 240) * ((lo1 - lo0) * 240), stride = Math.max(1, Math.ceil(Math.sqrt(npts / 250000)));
+  const latQ = desc && +desc[1] < 0 ? `[(${la1}):${stride}:(${la0})]` : `[(${la0}):${stride}:(${la1})]`;
+  const j = await U.getJSON(`${ERD}/griddap/${id}.json?${v}${latQ}[(${lo0}):${stride}:(${lo1})]`, { timeout: 120000 });
+  const c = j.table.columnNames, R_ = j.table.rows, il = c.indexOf('latitude'), io = c.indexOf('longitude'), iz = c.indexOf(v);
+  const lats = [...new Set(R_.map(r => r[il]))].sort((a, b) => a - b), lons = [...new Set(R_.map(r => r[io]))].sort((a, b) => a - b);
+  const li = new Map(lats.map((x, k) => [x, k])), oi = new Map(lons.map((x, k) => [x, k])), vals = new Float32Array(lats.length * lons.length).fill(NaN);
+  R_.forEach(r => { vals[li.get(r[il]) * lons.length + oi.get(r[io])] = r[iz] == null ? NaN : r[iz]; });
+  return { lats, lons, vals, stride };
+}
+async function loadCmp() {
+  const v = $('#cmpSel2').value; if (!v) return; $('#cmpSel').value = v; const btn = $('#cmpLoad'); btn.disabled = true; $('#cmpProg').style.width = '15%';
+  try {
+    let dem;
+    if (v.startsWith('local:')) { const m = META.compare[+v.slice(6)]; dem = new TileDEM(`tiles/cmp${+v.slice(6) + 1}`, m); }
+    else { const g = GLOBAL.find(x => 'erd:' + x.key === v); U.status(`Downloading ${g.label} from NOAA ERDDAP…`, 'busy'); const r = await erddapGrid(g.key, META.main.bounds); dem = new GridDEM(r.lats, r.lons, r.vals, g.label); dem.res = r.stride * 15; }
+    $('#cmpProg').style.width = '55%'; setCmp(dem, v); await stats(); $('#cmpProg').style.width = '100%';
+    U.status(`${dem.label} loaded. Try Side by side, Swipe or the difference map.`);
+  } catch (e) { U.status('Could not load the comparison: ' + e.message, 'err'); $('#cmpProg').style.width = '0'; }
+  finally { btn.disabled = false; }
+}
+function setCmp(dem, key) {
+  st.cmp = dem; st.cmpKey = key || '';
+  if (layB) { mapB.removeLayer(layB); layB = null; }
+  if (dem) { layB = new DemLayer(dem, { opacity: +$('#op').value }).addTo(mapB); $('#labB').textContent = dem.label; $('#labA').textContent = META.main.label; }
+  if (st.diff) toggleDiff(true);
+  if (st.view === 'swipe') setView('swipe');
+  $('#dataTag').textContent = dem ? 'SDB vs ' + dem.label.split(' ')[0] : 'SDB';
+}
+$('#diffBtn').onclick = () => toggleDiff(!st.diff);
+function toggleDiff(on) {
+  if (layDiff) { mapA.removeLayer(layDiff); layDiff = null; }
+  st.diff = on && !!st.cmp; $('#diffBtn').textContent = st.diff ? 'Hide difference map' : 'Show difference map';
+  if (st.diff) { st.diffR = Math.max(2, Math.round((st.cmpStats?.rmse || 5) * 2)); layDiff = new DemLayer(new DiffDEM(st.main, st.cmp), { opacity: +$('#op').value, diff: st.diffR, pane: 'overlayPane' }).addTo(mapA); layA.setOpacity(.15); }
+  else layA && layA.setOpacity(+$('#op').value);
+  legend();
+}
+async function stats() {
+  // compare at the global grid's cells: main dataset mean over each cell (overview zoom with ~same pixel size)
+  const c = st.cmp, b = META.main.bounds; let pairs = [];
+  if (c instanceof GridDEM) {
+    const zc = U.clamp(Math.round(Math.log2(156543 * Math.cos((b[1] + b[3]) / 2 * Math.PI / 180) / (463 * (c.res / 15 || 1)))), META.main.minzoom, META.main.maxzoom);
+    for (let i = 0; i < c.lats.length; i++) for (let j = 0; j < c.lons.length; j++) {
+      const la = c.lats[i], lo = c.lons[j]; if (la < b[1] || la > b[3] || lo < b[0] || lo > b[2]) continue;
+      const g = c.v[i * c.lons.length + j]; if (isNaN(g)) continue; const m = await sampleDEM(st.main, la, lo, zc); if (isNaN(m)) continue; pairs.push([m, g, la, lo]);
+    }
+  } else {
+    const z = Math.min(META.main.maxzoom, c.maxz) - 2, n = 400;
+    for (let k = 0; k < 4000 && pairs.length < 3000; k++) { const la = b[1] + Math.random() * (b[3] - b[1]), lo = b[0] + Math.random() * (b[2] - b[0]); const m = await sampleDEM(st.main, la, lo, z), g = await sampleDEM(c, la, lo, z); if (isFinite(m) && isFinite(g)) pairs.push([m, g, la, lo]); }
+  }
+  if (!pairs.length) { $('#cpHero').hidden = true; U.toast('No overlapping cells to compare', true); return; }
+  const d = pairs.map(p => p[0] - p[1]), bias = S.mean(d), rmse = Math.sqrt(S.mean(d.map(x => x * x))), mae = S.mean(d.map(Math.abs));
+  const lr = S.linreg(pairs.map(p => p[1]), pairs.map(p => p[0])), r = Math.sqrt(lr.r2) * Math.sign(lr.slope);
+  st.cmpStats = { bias, rmse, mae, r, n: pairs.length };
+  $('#cpHero').hidden = false; $('#cpBig').innerHTML = `${fmt(rmse, 1)}<small>m RMS difference</small>`;
+  $('#cpCap').textContent = `${META.main.label} vs ${c.label} over ${pairs.length.toLocaleString()} cells. Mean difference ${sfmt(bias, 2)} m (${bias > 0 ? 'main dataset shallower' : 'main dataset deeper'}).`;
+  $('#cpSide').innerHTML = `<b>r = ${fmt(r, 2)}</b>correlation`;
+  $('#cpFacts').innerHTML = [['Bias', `${sfmt(bias, 2)}<small>m</small>`], ['RMSE', `${fmt(rmse, 2)}<small>m</small>`], ['MAE', `${fmt(mae, 2)}<small>m</small>`], ['Cells', `${pairs.length.toLocaleString()}<small></small>`], ['Global says land', `${pairs.filter(p => p[1] >= 0).length}<small>cells</small>`], ['Correlation r', `${fmt(r, 2)}<small></small>`]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const lim = Math.min(S.min(pairs.map(p => Math.min(p[0], p[1]))), -1);
+  U.chart('cScat', { type: 'scatter', data: { datasets: [{ label: 'cells', data: pairs.slice(0, 6000).map(p => ({ x: -p[1], y: -p[0] })), backgroundColor: 'rgba(124,232,215,.45)', pointRadius: 2 }, { type: 'line', label: '1:1', data: [{ x: Math.min(0, -S.max(pairs.map(p => p[1]))), y: Math.min(0, -S.max(pairs.map(p => p[1]))) }, { x: -lim, y: -lim }], borderColor: '#f6b180', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 }] }, options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: c_ => `${c.label} ${fmt(c_.raw.x, 1)} m · main ${fmt(c_.raw.y, 1)} m` } } }, scales: { x: U.axis(`${c.label} depth (m)`, { type: 'linear' }), y: U.axis(`${META.main.label} depth (m)`) } } });
+  const bands = [[0, -5], [-5, -10], [-10, -20], [-20, -40], [-40, -1e9]];
+  $('#tBand').innerHTML = '<tr><th>Main depth</th><th class="n">Cells</th><th class="n">Bias</th><th class="n">RMSE</th></tr>' + bands.map(([hi, lo]) => { const q = pairs.filter(p => p[0] <= hi && p[0] > lo), dd = q.map(p => p[0] - p[1]); return `<tr><td>${lo < -999 ? '> ' + -hi : -hi + '–' + -lo} m</td><td class="n">${q.length}</td><td class="n">${q.length ? sfmt(S.mean(dd), 2) : '–'}</td><td class="n">${q.length ? fmt(Math.sqrt(S.mean(dd.map(x => x * x))), 2) : '–'}</td></tr>`; }).join('');
+  showTab('compare');
+}
+
+/* -------------------------------------------------------------------- 3D */
+async function open3D() { if (!window.D3) { U.status('Loading 3D engine…', 'busy'); try { window.D3 = await import3D(); } catch (e) { U.status('3D could not start: ' + e.message, 'err'); return; } } D3.build(); }
+async function import3D() {
+  const THREE = await import('three'); const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const box = $('#view3d'); const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); renderer.setClearColor(0x000000, 0); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); box.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(45, 1, 1, 200000); const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a6a7a, 1.6)); scene.add(new THREE.AmbientLight(0xffffff, .35)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-1, 2, 1.5); scene.add(sun);
+  let meshes = [], water = null, data = [];
+  const size = () => { const w = box.clientWidth, hgt = box.clientHeight; renderer.setSize(w, hgt); cam.aspect = w / hgt; cam.updateProjectionMatrix(); }; addEventListener('resize', size);
+  (function loop() { requestAnimationFrame(loop); if (st.view !== '3d') return; ctl.autoRotate = $('#rot3').checked; ctl.update(); renderer.render(scene, cam); })();
+  async function grid(dem, b, N) {
+    // sample the DEM on an N-wide regular grid over bounds b (lat/lon), using tiles at a matching zoom
+    const lon0 = b.getWest(), lon1 = b.getEast(), lat0 = b.getSouth(), lat1 = b.getNorth(), nx = N;
+    const wkm = U.dist(lat0, lon0, lat0, lon1) * 1000, hkm = U.dist(lat0, lon0, lat1, lon0) * 1000, NY = Math.max(2, Math.round(nx * hkm / wkm));
+    const mps = wkm / nx, z = dem instanceof GridDEM ? 0 : U.clamp(Math.round(Math.log2(156543.034 * Math.cos((lat0 + lat1) / 2 * Math.PI / 180) / mps)), dem.minz, dem.maxz);
+    const v = new Float32Array(nx * NY);
+    for (let j = 0; j < NY; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = await sampleDEM(dem, lat1 - (j + .5) / NY * (lat1 - lat0), lon0 + (i + .5) / nx * (lon1 - lon0), z);
+    return { v, nx, ny: NY, w: wkm, h: hkm };
+  }
+  function mesh(g, offsetX) {
+    const ex = +$('#ex3').value, geo = new THREE.PlaneGeometry(g.w, g.h, g.nx - 1, g.ny - 1); geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), cf = colourFn(opts());
+    for (let k = 0; k < pos.count; k++) { let z = g.v[k]; const nod = isNaN(z); if (nod) z = 0; pos.setY(k, z * ex); pos.setX(k, pos.getX(k) + offsetX); const c = nod ? [128, 142, 148] : z > 0 ? [214, 196, 150] : cf(z); col[k * 3] = c[0] / 255; col[k * 3 + 1] = c[1] / 255; col[k * 3 + 2] = c[2] / 255; }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: 0, wireframe: $('#wire3').checked, side: THREE.DoubleSide })); m.userData = { g, offsetX }; return m;
+  }
+  async function build() {
+    size(); const b = st.b3 || mapA.getBounds(), N = +$('#res3').value, which = $('#surf3').value;
+    U.status('Building the 3D model…', 'busy');
+    meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); }); meshes = []; if (water) scene.remove(water);
+    const list = which === 'both' && st.cmp ? [st.main, st.cmp] : which === 'cmp' && st.cmp ? [st.cmp] : [st.main];
+    data = [];
+    for (let k = 0; k < list.length; k++) data.push(await grid(list[k], b, list.length > 1 ? Math.round(N * .7) : N));
+    const W = data[0].w, gap = W * .08;
+    data.forEach((g, k) => { const m = mesh(g, list.length > 1 ? (k - .5) * (W + gap) : 0); scene.add(m); meshes.push(m); });
+    const ww = list.length > 1 ? W * 2 + gap : W;
+    water = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.02, data[0].h * 1.02), new THREE.MeshStandardMaterial({ color: 0x2fb8d0, transparent: true, opacity: .28, roughness: .2 })); water.rotateX(-Math.PI / 2); water.position.y = .5; water.visible = $('#water3').checked; scene.add(water);
+    const R_ = Math.max(ww, data[0].h); scene.fog = new THREE.Fog(0x0d3a4c, R_ * 2.2, R_ * 6); cam.near = R_ / 5000; cam.position.set(R_ * .05, R_ * .6, R_ * .75); ctl.target.set(0, -10 * +$('#ex3').value, 0); cam.far = R_ * 10; cam.updateProjectionMatrix();
+    U.status(`3D model: ${data[0].nx}×${data[0].ny} points over ${fmt(data[0].w / 1000, 1)} × ${fmt(data[0].h / 1000, 1)} km${list.length > 1 ? ', main (left) and comparison (right)' : ''}.`);
+  }
+  function recolour() { const keep = meshes.map(m => m.userData); meshes.forEach(m => { scene.remove(m); m.geometry.dispose(); }); meshes = keep.map(u => { const m = mesh(u.g, u.offsetX); scene.add(m); return m; }); }
+  $('#ex3').addEventListener('input', e => { $('#exOut').textContent = e.target.value; recolour(); });
+  $('#wire3').addEventListener('change', recolour); $('#water3').addEventListener('change', e => water && (water.visible = e.target.checked));
+  $('#rebuild3').onclick = build; $('#surf3').onchange = build; $('#res3').onchange = build;
+  $('#snap3').onclick = () => renderer.domElement.toBlob(b => U.download('funmin_3d.png', b));
+  return { build, recolour };
+}
+
+/* -------------------------------------------------------------- downloads */
+$('#dlView').onclick = async () => {
+  const z = mapA.getZoom(), b = mapA.getBounds(), n = 2 ** z, sz = mapA.getSize(), cv = document.createElement('canvas'); cv.width = sz.x; cv.height = sz.y; const g = cv.getContext('2d'); g.fillStyle = '#0b2433'; g.fillRect(0, 0, sz.x, sz.y);
+  const o = opts(), col = colourFn(o), tl = mapA.project(b.getNorthWest(), z), br = mapA.project(b.getSouthEast(), z);
+  for (let x = Math.floor(tl.x / TS); x <= Math.floor(br.x / TS); x++) for (let y = Math.floor(tl.y / TS); y <= Math.floor(br.y / TS); y++) { const arr = await (st.diff ? new DiffDEM(st.main, st.cmp) : st.main).tile(z, x, y); if (!arr) continue; g.drawImage(renderTile(arr, z, { x, y }, o, col, st.diff ? st.diffR : 0), x * TS - tl.x, y * TS - tl.y); }
+  cv.toBlob(bl => U.download('funmin_map.png', bl));
+};
+$('#dlLegend').onclick = () => { const o = opts(), col = colourFn(o), cv = document.createElement('canvas'); cv.width = 520; cv.height = 90; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 520, 90); for (let i = 0; i < 480; i++) { const c = col(o.min + (o.max - o.min) * i / 479); g.fillStyle = `rgb(${c.map(Math.round)})`; g.fillRect(20 + i, 30, 1, 22); } g.fillStyle = '#102e3b'; g.font = '700 13px sans-serif'; g.fillText(`Depth (m) · ${META.main.label}`, 20, 20); g.font = '12px sans-serif'; [0, .25, .5, .75, 1].forEach(t => g.fillText(fmt(-(o.min + (o.max - o.min) * t), 0), 14 + 480 * t, 72)); cv.toBlob(b => U.download('funmin_legend.png', b)); };
+$('#dlGrid').onclick = async () => { const b = mapA.getBounds(), N = 300, rows = [['lon', 'lat', 'depth_m']]; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const la = b.getNorth() - (j + .5) / N * (b.getNorth() - b.getSouth()), lo = b.getWest() + (i + .5) / N * (b.getEast() - b.getWest()); const v = await sampleDEM(st.main, la, lo, Math.round(mapA.getZoom())); if (isFinite(v)) rows.push([+lo.toFixed(6), +la.toFixed(6), +(-v).toFixed(2)]); } U.csv('funmin_view_grid.csv', rows); };
+$('#dlGeo').onclick = () => { const f = []; if (st.prof) f.push({ type: 'Feature', properties: { kind: 'profile' }, geometry: { type: 'LineString', coordinates: st.prof.pts.map(p => [p.lng, p.lat]) } }); if (st.area) f.push({ type: 'Feature', properties: { kind: 'area', water_ha: st.area.Aw / 1e4, volume_m3: st.area.V }, geometry: { type: 'Polygon', coordinates: [[...st.area.pts, st.area.pts[0]].map(p => [p.lng, p.lat])] } }); st.pins.forEach((p, i) => f.push({ type: 'Feature', properties: { kind: 'point', n: i + 1, depth_m: -p.a }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })); U.download('funmin_drawings.geojson', JSON.stringify({ type: 'FeatureCollection', features: f }), 'application/geo+json'); };
+
+/* ------------------------------------------------------------------ start */
+(function start() {
+  const sc = document.createElement('script'); sc.src = 'tiles/meta.js?' + Date.now();
+  sc.onload = () => {
+    const M = window.FUNMIN_META; if (!M) return; Object.assign(META, M);
+    st.main = new TileDEM('tiles/sdb', M.main);
+    const m = M.main, b = m.bounds;
+    $('#dsTitle').textContent = m.label; $('#dsName').textContent = m.label; $('#dsK').textContent = `Resolution ${fmt(m.res_m, 1)} m · zoom ${m.minzoom}–${m.maxzoom}`;
+    $('#dsInfo').textContent = `${b[1].toFixed(3)}° to ${b[3].toFixed(3)}° N, ${b[0].toFixed(3)}° to ${b[2].toFixed(3)}° E. Depths ${fmt(-m.max, 1)} to ${fmt(-m.min, 0)} m${m.datum ? ' below ' + m.datum : ''}. Source file: ${m.source}.`;
+    $('#cnt').textContent = `${fmt(m.res_m, 0)} m · ${fmt(-m.min, 0)} m deep`;
+    $('#rMin').value = Math.floor(m.min); $('#rMax').value = Math.min(0, Math.ceil(m.max));
+    $('#srcNote').innerHTML = `Bathymetry: ${U.esc(m.label)} (${U.esc(m.source)}), tiled ${U.esc(M.made)}. Compare: NOAA NCEI ETOPO 2022 (doi:10.25921/fd45-gt74), GEBCO Compilation Group GEBCO 2020, SRTM15+ (Tozer et al. 2019), via NOAA CoastWatch ERDDAP.`;
+    layA = new DemLayer(st.main, { opacity: +$('#op').value, pane: 'mainPane' }).addTo(mapA);
+    mapA.fitBounds([[b[1], b[0]], [b[3], b[2]]]); fillCmp(); legend();
+    U.chart('cHist', { type: 'bar', data: { labels: m.hist_edges.slice(0, -1).map((e, i) => fmt(-(e + m.hist_edges[i + 1]) / 2, 0)), datasets: [{ label: 'share of pixels', data: m.hist.map(x => 100 * x / m.hist.reduce((a, c) => a + c, 0)), backgroundColor: m.hist_edges.slice(0, -1).map((e, i) => `rgb(${colourFn(opts())((e + m.hist_edges[i + 1]) / 2).map(Math.round)})`), barPercentage: 1, categoryPercentage: .95 }] }, options: { plugins: { legend: { display: false } }, scales: { x: U.axis('depth (m)', { reverse: true, ticks: { maxTicksLimit: 10, color: '#9cc2ca' } }), y: U.axis('% of pixels') } } });
+    $('#dsFacts').innerHTML = [['Median depth', `${fmt(-m.p50, 1)}<small>m</small>`], ['Deepest (99.5 %)', `${fmt(-m.min, 1)}<small>m</small>`], ['Pixel size', `${fmt(m.res_m, 1)}<small>m</small>`]].map(([a, c]) => `<div><dt>${a}</dt><dd>${c}</dd></div>`).join('');
+    U.status(`${m.label} loaded. Move over the map to read depths.`);
+    if (location.protocol === 'file:') { const bn = $('#banner'); bn.hidden = false; bn.innerHTML = '<b>Open this page from a web address.</b> Browsers block reading the depth tiles from a file on your computer. Put the folder on GitHub Pages (or any web host) and open it there.'; }
+  };
+  sc.onerror = () => { const bn = $('#banner'); bn.hidden = false; bn.innerHTML = '<b>No tiles found.</b> Run <code>python funmin_tiles.py your_bathymetry.tif --out .</code> in this folder to create <code>tiles/</code>, then reload.'; U.status('No bathymetry tiles yet.', 'err'); };
+  document.head.append(sc);
+})();
+U.about($('#aboutBtn'), `<h2>funmin. Bathymetry explorer</h2>
+<p>funmin ("depth") lets you explore satellite-derived bathymetry of Maldivian atolls on a laptop: colour it any way you like, read depths, draw cross-sections, measure lagoon areas and volumes, see it in 3D, and set it against the global bathymetry grids.</p>
+<h3>How it works</h3><ul><li>The full-resolution data are cut into map tiles by <b>funmin_tiles.py</b>; each tile stores exact depths in its colours, so the page can colour, shade and contour them in your browser and read the depth anywhere.</li>
+<li>Global datasets (ETOPO 2022, GEBCO 2020, SRTM15+, all 15 arc-seconds ≈ 460 m) are fetched live for the same area from NOAA CoastWatch ERDDAP.</li>
+<li>3D models use three.js and cover whatever the 2D map is showing.</li></ul>
+<div class="callout" style="padding:12px 14px;border-radius:12px;margin-top:14px">Satellite-derived bathymetry is reliable only to the depth light reaches the bottom (typically 15–25 m in clear Maldivian water) and can be biased over dark seagrass or in turbid water. It is not for navigation.</div>`);
+</script>
+</body>
+</html>
